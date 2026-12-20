@@ -29,6 +29,9 @@ dev = [
     "ruff>=0.7.0",
 ]
 
+[project.scripts]
+realescrape = "realescrape.cli:main"
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/realescrape"]
 

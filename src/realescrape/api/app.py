@@ -83,6 +83,12 @@ class PauseSourceRequest(BaseModel):
     reason: str = "Manual operator pause"
 
 
+class SeedPollRequest(BaseModel):
+    poll_id: str | None = None
+    max_pages: int = Field(default=1, ge=1, le=20)
+    max_detail_jobs: int = Field(default=10, ge=1, le=200)
+
+
 def _serialize_property(prop: CanonicalProperty, advertiser: Advertiser) -> dict[str, Any]:
     return {
         "id": str(prop.id),
@@ -321,6 +327,25 @@ def create_app(
     ) -> dict[str, Any]:
         state = resume_source(session, source)
         return {"source": state.source, "enabled": state.enabled}
+
+    @app.post("/api/v1/sources/tayara/seed-poll")
+    def api_seed_tayara_poll(
+        req: SeedPollRequest | None = None,
+        session: Session = Depends(get_session),
+    ) -> dict[str, Any]:
+        from realescrape.worker.tayara_poller import seed_tayara_index_poll
+
+        body = req or SeedPollRequest()
+        job = seed_tayara_index_poll(
+            session,
+            poll_id=body.poll_id,
+            max_pages=body.max_pages,
+            max_detail_jobs=body.max_detail_jobs,
+        )
+        return {
+            "queued": job is not None,
+            "job_id": str(job.id) if job is not None else None,
+        }
 
     @app.get("/api/v1/metrics")
     def metrics(session: Session = Depends(get_session)) -> dict[str, Any]:

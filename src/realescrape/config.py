@@ -12,7 +12,10 @@ class Settings(BaseSettings):
     artifact_ttl_days: int = 21
     http_timeout_seconds: float = 15.0
     http_max_bytes: int = 5 * 1024 * 1024
-    http_user_agent: str = "RealescrapeBot/0.1 (+https://github.com/ghassen-labben/realescrape)"
+    http_user_agent: str = (
+        "Mozilla/5.0 (compatible; RealescrapeBot/0.1; "
+        "+https://github.com/ghassen-labben/realescrape)"
+    )
     block_private_ips: bool = True
     samsar_score_threshold: float = 0.60
     stale_unsold_days: int = 21

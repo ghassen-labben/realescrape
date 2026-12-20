@@ -51,9 +51,7 @@ def _find_property_by_phash(
     dialect_name = session.bind.dialect.name if session.bind is not None else "sqlite"
 
     if dialect_name == "postgresql":
-        gov_clause = (
-            "AND (cp.governorate IS NULL OR cp.governorate = :gov)" if governorate else ""
-        )
+        gov_clause = "AND (cp.governorate IS NULL OR cp.governorate = :gov)" if governorate else ""
         sql = text(
             f"""
             SELECT cp.id

@@ -9,7 +9,11 @@ from urllib.parse import urljoin
 
 from selectolax.lexbor import LexborHTMLParser as HTMLParser
 
-from realescrape.adapters.base import CandidateListing, IndexCardSummary
+from realescrape.adapters.base import (
+    CandidateListing,
+    IndexCardSummary,
+    ListingRemovedOnSourceError,
+)
 from realescrape.db.models import RawArtifact
 from realescrape.fetch.artifacts import read_artifact_bytes
 
@@ -125,8 +129,8 @@ class TayaraAdapter:
         count_ad_by_user = int(page_props.get("countAdByUser") or 0)
 
         ext_id = str(ad.get("id") or "").strip()
-        if not ext_id:
-            raise ValueError("Missing adDetails.id in Tayara detail __NEXT_DATA__")
+        if data.get("page") in {"/404", "/_error"} or not ad or not ext_id:
+            raise ListingRemovedOnSourceError("Tayara adDetails missing or 404 page")
 
         raw_tx: str | None = None
         raw_surface: Decimal | None = None

@@ -1,6 +1,8 @@
 from realescrape.pipeline.orchestrator import (
     IndexPollResult,
     ListingPipelineResult,
+    emit_stale_unsold_events,
+    mark_source_listing_removed,
     process_listing_artifact,
     process_tayara_index_artifact,
 )
@@ -8,6 +10,8 @@ from realescrape.pipeline.orchestrator import (
 __all__ = [
     "IndexPollResult",
     "ListingPipelineResult",
+    "emit_stale_unsold_events",
+    "mark_source_listing_removed",
     "process_listing_artifact",
     "process_tayara_index_artifact",
 ]

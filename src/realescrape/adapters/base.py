@@ -7,6 +7,10 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 
+class ListingRemovedOnSourceError(LookupError):
+    """Raised when a detail page indicates the listing was removed or 404."""
+
+
 class IndexCardSummary(BaseModel):
     source: str
     external_id: str
