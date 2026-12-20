@@ -411,3 +411,173 @@ def test_seed_poll_api_endpoint(sqlite_session_factory: sessionmaker[Session]) -
     )
     assert r2.status_code == 200
     assert r2.json()["queued"] is False
+
+
+def test_tayara_backfill_ignores_watermark_and_skips_unchanged(
+    sqlite_session_factory: sessionmaker[Session],
+) -> None:
+    def _detail_html(ext_id: str, title: str, price: int, phone: str) -> bytes:
+        payload = {
+            "props": {
+                "pageProps": {
+                    "adDetails": {
+                        "id": ext_id,
+                        "title": title,
+                        "description": f"{title} - {phone}",
+                        "price": price,
+                        "phone": phone,
+                        "publishedOn": "2026-12-20T12:00:00Z",
+                        "location": {"governorate": "Tunis", "delegation": "La Marsa"},
+                        "adParams": [
+                            {"label": "Type de transaction", "value": "À Vendre"},
+                            {"label": "Surface", "value": "110"},
+                            {"label": "Salles de bains", "value": "1"},
+                            {"label": "Chambres", "value": "2"},
+                        ],
+                        "images": [],
+                    },
+                    "adUserData": {"name": f"Owner {ext_id[-2:]}", "isShop": False},
+                    "countAdByUser": 1,
+                }
+            }
+        }
+        return (
+            "<!doctype html><html><body>"
+            f'<script id="__NEXT_DATA__" type="application/json">{json.dumps(payload)}</script>'
+            "</body></html>"
+        ).encode()
+
+    p1_html = _build_index_html(
+        hits=[
+            {
+                "id": "111111111111111111111111",
+                "title": "Ad 1",
+                "price": 250000,
+                "metadata": {
+                    "publisher": {"isShop": False},
+                    "publishedOn": "2026-12-20T12:00:00Z",
+                },
+                "location": {"governorate": "Tunis", "delegation": "La Marsa"},
+            },
+            {
+                "id": "222222222222222222222222",
+                "title": "Ad 2",
+                "price": 260000,
+                "metadata": {
+                    "publisher": {"isShop": False},
+                    "publishedOn": "2026-12-20T11:50:00Z",
+                },
+                "location": {"governorate": "Tunis", "delegation": "La Marsa"},
+            },
+        ],
+        hrefs=[
+            ("/item/appartements/tunis/la-marsa/ad1/111111111111111111111111/", "Ad 1"),
+            ("/item/appartements/tunis/la-marsa/ad2/222222222222222222222222/", "Ad 2"),
+        ],
+    )
+    p2_html = _build_index_html(
+        hits=[
+            {
+                "id": "333333333333333333333333",
+                "title": "Ad 3",
+                "price": 270000,
+                "metadata": {
+                    "publisher": {"isShop": False},
+                    "publishedOn": "2026-12-20T11:40:00Z",
+                },
+                "location": {"governorate": "Tunis", "delegation": "La Marsa"},
+            },
+        ],
+        hrefs=[
+            ("/item/appartements/tunis/la-marsa/ad3/333333333333333333333333/", "Ad 3"),
+        ],
+    )
+
+    detail_fetches: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if "page=2" in url:
+            return httpx.Response(200, headers={"Content-Type": "text/html"}, content=p2_html)
+        if "/listing/c/immobilier/" in url:
+            return httpx.Response(200, headers={"Content-Type": "text/html"}, content=p1_html)
+        if "111111111111111111111111" in url:
+            detail_fetches.append("ad1")
+            return httpx.Response(
+                200,
+                headers={"Content-Type": "text/html"},
+                content=_detail_html("111111111111111111111111", "S+2 Ad 1", 250000, "20111001"),
+            )
+        if "222222222222222222222222" in url:
+            detail_fetches.append("ad2")
+            return httpx.Response(
+                200,
+                headers={"Content-Type": "text/html"},
+                content=_detail_html("222222222222222222222222", "S+2 Ad 2", 260000, "20111002"),
+            )
+        if "333333333333333333333333" in url:
+            detail_fetches.append("ad3")
+            return httpx.Response(
+                200,
+                headers={"Content-Type": "text/html"},
+                content=_detail_html("333333333333333333333333", "S+2 Ad 3", 270000, "20111003"),
+            )
+        return httpx.Response(404, text="Not found")
+
+    fake_now = datetime(2026, 12, 20, 12, 0, 0, tzinfo=UTC)
+
+    def advance_sleep(seconds: float) -> None:
+        nonlocal fake_now
+        fake_now += timedelta(seconds=seconds)
+
+    fetcher = HttpFetcher(
+        client=httpx.Client(transport=httpx.MockTransport(handler)),
+        resolver=lambda _h: ["93.184.216.34"],
+    )
+    worker = TayaraPollerWorker(
+        sqlite_session_factory,
+        settings=Settings(database_url="sqlite://"),
+        fetcher=fetcher,
+        sleep_fn=advance_sleep,
+        now_fn=lambda: fake_now,
+    )
+
+    # First small poll fetches only Ad 1 and sets page-1 watermark to Ad 1
+    s1 = worker.run_poll_cycle(
+        poll_id="cap1",
+        max_pages=1,
+        max_detail_jobs=1,
+        max_jobs=10,
+        min_interval_ms=0,
+        include_stale_checks=False,
+    )
+    assert s1.detail_jobs_succeeded == 1
+    assert detail_fetches == ["ad1"]
+
+    # Normal incremental rerun stops immediately at watermark Ad 1
+    detail_fetches.clear()
+    s2 = worker.run_poll_cycle(
+        poll_id="inc2",
+        max_pages=2,
+        max_detail_jobs=10,
+        max_jobs=15,
+        min_interval_ms=0,
+        include_stale_checks=False,
+    )
+    assert s2.watermark_hits == 1
+    assert detail_fetches == []
+
+    # Backfill ignores watermark, skips unchanged Ad 1, fetches Ad 2 (p1) and Ad 3 (p2)
+    detail_fetches.clear()
+    s3 = worker.run_poll_cycle(
+        poll_id="bf3",
+        max_pages=2,
+        max_detail_jobs=10,
+        max_jobs=15,
+        min_interval_ms=0,
+        include_stale_checks=False,
+        ignore_watermark=True,
+    )
+    assert s3.index_jobs_succeeded == 2
+    assert s3.watermark_hits == 0
+    assert detail_fetches == ["ad2", "ad3"]

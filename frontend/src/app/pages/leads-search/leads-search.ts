@@ -8,6 +8,7 @@ import { LeadDetailDrawer } from '../../components/lead-detail-drawer/lead-detai
 import { LeadTable } from '../../components/lead-table/lead-table';
 import { SocialClipDrawer } from '../../components/social-clip-drawer/social-clip-drawer';
 import {
+  BulkSocialClipResponse,
   CONTACT_MODE_LABELS,
   DEFAULT_FILTER_STATE,
   EVENT_TYPE_LABELS,
@@ -340,6 +341,18 @@ export class LeadsSearchPage implements OnInit {
       res.lead.status === 'PUBLISHED'
         ? 'Clip analysé et ajouté aux résultats particuliers.'
         : `Clip traité avec le statut ${res.lead.status}.`,
+    );
+    this.loadFacets();
+    this.loadLeads(this.filters());
+  }
+
+  protected onBulkClipsIngested(res: BulkSocialClipResponse): void {
+    this.showToast(
+      `Lot importé : ${res.published} publiée(s) sur ${res.total}` +
+        (res.suppressed_pro_or_samsar > 0
+          ? `, ${res.suppressed_pro_or_samsar} samsar/agence bloqué(s)`
+          : '') +
+        '.',
     );
     this.loadFacets();
     this.loadLeads(this.filters());

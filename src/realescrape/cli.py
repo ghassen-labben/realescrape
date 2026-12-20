@@ -33,9 +33,19 @@ def _build_parser() -> argparse.ArgumentParser:
     poll.add_argument("--interval-seconds", type=int, default=300)
     poll.add_argument("--max-pages", type=int, default=1)
     poll.add_argument("--max-details", type=int, default=10)
-    poll.add_argument("--max-jobs", type=int, default=25)
+    poll.add_argument(
+        "--max-jobs",
+        type=int,
+        default=None,
+        help="Max jobs per cycle (default: auto = max_pages + max_details + 15)",
+    )
     poll.add_argument("--min-interval-ms", type=int, default=1500)
     poll.add_argument("--no-stale-checks", action="store_true")
+    poll.add_argument(
+        "--backfill",
+        action="store_true",
+        help="Ignore page-1 watermark to scan older pages while skipping unchanged ads",
+    )
 
     replay = sub.add_parser(
         "replay-artifact", help="Replay a stored RawArtifact offline without network calls"
@@ -63,12 +73,15 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "poll-tayara":
         worker = TayaraPollerWorker(session_factory, settings=settings)
+        effective_max_jobs = (
+            args.max_jobs if args.max_jobs is not None else (args.max_pages + args.max_details + 15)
+        )
         if args.loop:
             worker.run_forever(
                 interval_seconds=args.interval_seconds,
                 max_pages=args.max_pages,
                 max_detail_jobs=args.max_details,
-                max_jobs=args.max_jobs,
+                max_jobs=effective_max_jobs,
                 min_interval_ms=args.min_interval_ms,
                 include_stale_checks=not args.no_stale_checks,
             )
@@ -76,9 +89,10 @@ def main(argv: list[str] | None = None) -> int:
         summary = worker.run_poll_cycle(
             max_pages=args.max_pages,
             max_detail_jobs=args.max_details,
-            max_jobs=args.max_jobs,
+            max_jobs=effective_max_jobs,
             min_interval_ms=args.min_interval_ms,
             include_stale_checks=not args.no_stale_checks,
+            ignore_watermark=args.backfill,
         )
         print(json.dumps(asdict(summary), ensure_ascii=False, indent=2))
         return 0

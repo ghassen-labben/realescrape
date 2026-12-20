@@ -4,6 +4,7 @@ import { Observable } from 'rxjs';
 
 import { environment } from '../../environments/environment';
 import {
+  BulkSocialClipResponse,
   DncResponse,
   LeadDetail,
   LeadFilterState,
@@ -138,5 +139,11 @@ export class LeadsService {
 
   submitSocialClip(payload: SocialClipPayload): Observable<SocialClipResponse> {
     return this.http.post<SocialClipResponse>(`${this.baseUrl}/intake/social-clip`, payload);
+  }
+
+  submitSocialClipsBulk(clips: SocialClipPayload[]): Observable<BulkSocialClipResponse> {
+    return this.http.post<BulkSocialClipResponse>(`${this.baseUrl}/intake/social-clip/bulk`, {
+      clips,
+    });
   }
 }

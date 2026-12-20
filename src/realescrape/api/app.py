@@ -104,6 +104,10 @@ class SocialClipIntakeRequest(BaseModel):
     attributes: dict[str, Any] = Field(default_factory=dict)
 
 
+class BulkSocialClipIntakeRequest(BaseModel):
+    clips: list[SocialClipIntakeRequest] = Field(min_length=1, max_length=50)
+
+
 class FacebookWebhookIntakeRequest(BaseModel):
     lead_id: str | None = None
     source_url: str | None = None
@@ -144,6 +148,7 @@ class SeedPollRequest(BaseModel):
     poll_id: str | None = None
     max_pages: int = Field(default=1, ge=1, le=20)
     max_detail_jobs: int = Field(default=10, ge=1, le=200)
+    ignore_watermark: bool = False
 
 
 def _serialize_property(
@@ -230,11 +235,7 @@ def create_app(
     def healthz() -> dict[str, str]:
         return {"status": "ok"}
 
-    @app.post("/api/v1/intake/social-clip")
-    def intake_social_clip(
-        req: SocialClipIntakeRequest,
-        session: Session = Depends(get_session),
-    ) -> dict[str, Any]:
+    def _ingest_social_clip(session: Session, req: SocialClipIntakeRequest) -> dict[str, Any]:
         body = json.dumps(req.model_dump(mode="json"), ensure_ascii=False).encode("utf-8")
         artifact = store_raw_artifact(
             session,
@@ -259,6 +260,50 @@ def create_app(
             "merged_cross_portal": result.merged_cross_portal,
             "stale_skipped": result.stale_skipped,
             "lead": _serialize_property(result.canonical_property, result.advertiser),
+        }
+
+    @app.post("/api/v1/intake/social-clip")
+    def intake_social_clip(
+        req: SocialClipIntakeRequest,
+        session: Session = Depends(get_session),
+    ) -> dict[str, Any]:
+        return _ingest_social_clip(session, req)
+
+    @app.post("/api/v1/intake/social-clip/bulk")
+    def intake_social_clip_bulk(
+        req: BulkSocialClipIntakeRequest,
+        session: Session = Depends(get_session),
+    ) -> dict[str, Any]:
+        items: list[dict[str, Any]] = []
+        published = 0
+        suppressed_pro = 0
+        suppressed_dnc = 0
+        quarantined = 0
+        merged_cross_portal = 0
+
+        for clip in req.clips:
+            item = _ingest_social_clip(session, clip)
+            items.append(item)
+            status = item["lead"]["status"]
+            if status == "PUBLISHED":
+                published += 1
+            elif status == "SUPPRESSED_PRO":
+                suppressed_pro += 1
+            elif status == "SUPPRESSED_DNC":
+                suppressed_dnc += 1
+            elif status == "QUARANTINED":
+                quarantined += 1
+            if item["merged_cross_portal"]:
+                merged_cross_portal += 1
+
+        return {
+            "total": len(items),
+            "published": published,
+            "suppressed_pro_or_samsar": suppressed_pro,
+            "suppressed_dnc": suppressed_dnc,
+            "quarantined": quarantined,
+            "merged_cross_portal": merged_cross_portal,
+            "items": items,
         }
 
     @app.post("/api/v1/intake/facebook-webhook")
@@ -800,6 +845,7 @@ def create_app(
             poll_id=body.poll_id,
             max_pages=body.max_pages,
             max_detail_jobs=body.max_detail_jobs,
+            ignore_watermark=body.ignore_watermark,
         )
         return {
             "queued": job is not None,

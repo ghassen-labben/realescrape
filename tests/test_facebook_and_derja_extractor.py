@@ -115,3 +115,51 @@ def test_facebook_clip_and_webhook_api_intake(
     assert hook_resp.status_code == 200
     assert hook_resp.json()["lead"]["status"] == "PUBLISHED"
     assert hook_resp.json()["lead"]["contact_phone_e164"] == "+21622000555"
+
+
+def test_bulk_social_clip_intake_endpoint(sqlite_session_factory: sessionmaker[Session]) -> None:
+    app = create_app(
+        settings=Settings(database_url="sqlite://"),
+        session_factory=sqlite_session_factory,
+    )
+    client = TestClient(app)
+
+    resp = client.post(
+        "/api/v1/intake/social-clip/bulk",
+        json={
+            "clips": [
+                {
+                    "source": "fb_marketplace",
+                    "raw_text": "S+2 à vendre La Marsa 110 m², 310 malyoun, Tél 21 333 444",
+                    "seller_handle": "fb_mkt_owner_1",
+                    "seller_name": "Karim",
+                },
+                {
+                    "source": "fb_group",
+                    "raw_text": (
+                        "Notre agence immobilière vous propose un S+3 à Ennasr 450 malyoun "
+                        "frais de visite 30 DT, commission 2%, Tél 29 888 777"
+                    ),
+                    "seller_handle": "fb_pro_agency_1",
+                    "seller_name": "Agence Immo Prestige",
+                    "group_name": "Immo Grand Tunis",
+                },
+                {
+                    "source": "fb_marketplace",
+                    "raw_text": "Appartement S+1 à louer Sousse 950 DT/mois inbox SVP",
+                    "seller_handle": "fb_mkt_owner_2",
+                },
+            ]
+        },
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["total"] == 3
+    assert body["published"] == 2
+    assert body["suppressed_pro_or_samsar"] == 1
+    assert body["suppressed_dnc"] == 0
+    assert body["quarantined"] == 0
+    assert len(body["items"]) == 3
+    assert body["items"][0]["lead"]["price_tnd"] == "310000.00"
+    assert body["items"][1]["lead"]["status"] == "SUPPRESSED_PRO"
+    assert body["items"][2]["lead"]["contact_mode"] == "INBOX_ONLY"

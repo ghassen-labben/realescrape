@@ -62,12 +62,13 @@ def seed_tayara_index_poll(
     max_pages: int = 2,
     max_detail_jobs: int = 20,
     min_interval_ms: int = 1500,
+    ignore_watermark: bool = False,
     now: datetime | None = None,
 ) -> CrawlJob | None:
     current = _as_utc(now)
     state = ensure_source_state(session, TAYARA_SOURCE, min_interval_ms=min_interval_ms)
     state.min_interval_ms = min_interval_ms
-    poll_key = poll_id or current.strftime("%Y%m%dT%H%M")
+    poll_key = poll_id or current.strftime("%Y%m%dT%H%M%S")
     return enqueue_job(
         session,
         source=TAYARA_SOURCE,
@@ -81,6 +82,7 @@ def seed_tayara_index_poll(
             "max_pages": max_pages,
             "max_detail_jobs": max_detail_jobs,
             "poll_id": poll_key,
+            "ignore_watermark": ignore_watermark,
         },
     )
 
@@ -352,6 +354,7 @@ class TayaraPollerWorker:
                         max_detail_jobs=meta.get("max_detail_jobs"),
                         previous_watermark_id=meta.get("previous_watermark_id"),
                         poll_id=meta.get("poll_id"),
+                        ignore_watermark=bool(meta.get("ignore_watermark", False)),
                         now=now,
                     )
                     mark_job_succeeded(session, job, now=now)
@@ -552,6 +555,7 @@ class TayaraPollerWorker:
         min_interval_ms: int = 1500,
         poll_id: str | None = None,
         include_stale_checks: bool = True,
+        ignore_watermark: bool = False,
     ) -> PollCycleSummary:
         now = _as_utc(self.now_fn())
         with self.session_factory() as s:
@@ -561,6 +565,7 @@ class TayaraPollerWorker:
                 max_pages=max_pages,
                 max_detail_jobs=max_detail_jobs,
                 min_interval_ms=min_interval_ms,
+                ignore_watermark=ignore_watermark,
                 now=now,
             )
             if include_stale_checks:

@@ -57,6 +57,7 @@ def process_tayara_index_artifact(
     max_detail_jobs: int | None = None,
     previous_watermark_id: str | None = None,
     poll_id: str | None = None,
+    ignore_watermark: bool = False,
     now: datetime | None = None,
 ) -> IndexPollResult:
     tayara = adapter or TayaraAdapter()
@@ -66,7 +67,9 @@ def process_tayara_index_artifact(
 
     result = IndexPollResult(cards_seen=len(cards))
     effective_watermark_id = (
-        previous_watermark_id if page > 1 else state.latest_watermark_external_id
+        None
+        if ignore_watermark
+        else (previous_watermark_id if page > 1 else state.latest_watermark_external_id)
     )
     newest_seen_id: str | None = None
     newest_seen_ts = None
@@ -148,6 +151,7 @@ def process_tayara_index_artifact(
                     "max_detail_jobs": remaining_details,
                     "previous_watermark_id": effective_watermark_id,
                     "poll_id": active_poll_id,
+                    "ignore_watermark": ignore_watermark,
                 },
             )
             result.next_page_queued = next_job is not None

@@ -169,6 +169,16 @@ export interface SocialClipResponse {
   lead: LeadItem;
 }
 
+export interface BulkSocialClipResponse {
+  total: number;
+  published: number;
+  suppressed_pro_or_samsar: number;
+  suppressed_dnc: number;
+  quarantined: number;
+  merged_cross_portal: number;
+  items: SocialClipResponse[];
+}
+
 export interface SamsarFlagResponse {
   advertiser_id: string;
   classification: string;

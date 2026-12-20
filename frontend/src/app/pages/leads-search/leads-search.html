@@ -322,6 +322,7 @@
   <app-social-clip-drawer
     (closed)="socialClipOpen.set(false)"
     (clipIngested)="onClipIngested($event)"
+    (bulkIngested)="onBulkClipsIngested($event)"
   />
 }
 
