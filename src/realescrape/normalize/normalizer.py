@@ -11,6 +11,7 @@ from realescrape.adapters.base import CandidateListing
 from realescrape.extract.images import OCRProviderProtocol, run_ocr_if_needed
 from realescrape.extract.unstructured import (
     extract_unstructured_fields,
+    normalize_governorate,
     normalize_tn_phone,
 )
 
@@ -117,7 +118,7 @@ def normalize_candidate(
     if prop_type not in {"APARTMENT", "VILLA_HOUSE", "LAND_FARM", "OFFICE", "COMMERCIAL", "OTHER"}:
         prop_type = extracted.property_type or "OTHER"
 
-    governorate = candidate.governorate or extracted.governorate
+    governorate = normalize_governorate(candidate.governorate) or extracted.governorate
     delegation = candidate.delegation or extracted.delegation
     rooms_code = candidate.raw_rooms or extracted.rooms_code
 

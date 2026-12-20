@@ -163,3 +163,37 @@ def test_bulk_social_clip_intake_endpoint(sqlite_session_factory: sessionmaker[S
     assert body["items"][0]["lead"]["price_tnd"] == "310000.00"
     assert body["items"][1]["lead"]["status"] == "SUPPRESSED_PRO"
     assert body["items"][2]["lead"]["contact_mode"] == "INBOX_ONLY"
+
+
+def test_normalize_governorate_aliases_and_candidate() -> None:
+    from datetime import UTC, datetime
+
+    from realescrape.adapters.base import CandidateListing
+    from realescrape.extract import normalize_governorate
+    from realescrape.normalize import normalize_candidate
+
+    assert normalize_governorate("La Manouba") == "Manouba"
+    assert normalize_governorate("la-mannouba") == "Manouba"
+    assert normalize_governorate("manouba") == "Manouba"
+    assert normalize_governorate("منوبة") == "Manouba"
+    assert normalize_governorate("Kef") == "Le Kef"
+    assert normalize_governorate("El Kef") == "Le Kef"
+    assert normalize_governorate("Beja") == "Béja"
+    assert normalize_governorate("Gabes") == "Gabès"
+    assert normalize_governorate("Medenine") == "Médenine"
+    assert normalize_governorate("Kebili") == "Kébili"
+    assert normalize_governorate("  ") is None
+    assert normalize_governorate(None) is None
+
+    candidate = CandidateListing(
+        source="tayara",
+        external_id="gov_norm_1",
+        adapter_version="v1",
+        source_url="https://www.tayara.tn/item/gov_norm_1/",
+        title="Appartement S+2",
+        description="Bel appartement",
+        governorate="La Manouba",
+        fetched_at=datetime.now(UTC),
+    )
+    normalized = normalize_candidate(candidate)
+    assert normalized.governorate == "Manouba"

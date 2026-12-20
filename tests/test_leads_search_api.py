@@ -488,3 +488,65 @@ def test_leads_facets_and_detail_endpoints(
     assert client.get(f"/api/v1/leads/{ids['dnc']}").status_code == 404
     assert client.get(f"/api/v1/leads/{ids['pro']}").status_code == 404
     assert client.get(f"/api/v1/leads/{uuid.uuid4()}").status_code == 404
+
+
+def test_leads_governorate_alias_query_normalization(
+    sqlite_session_factory: sessionmaker[Session],
+) -> None:
+    now = datetime.now(UTC)
+    with sqlite_session_factory() as s:
+        adv = Advertiser(
+            classification="PARTICULIER",
+            samsar_score=0.05,
+            display_name="Owner Gov",
+            distinct_properties_count=2,
+            distinct_delegations_count=2,
+            first_seen_at=now,
+            last_seen_at=now,
+        )
+        s.add(adv)
+        s.flush()
+        p_manouba = CanonicalProperty(
+            advertiser_id=adv.id,
+            transaction_type="SALE",
+            property_type="APARTMENT",
+            governorate="Manouba",
+            delegation="Denden",
+            price_tnd=Decimal("180000.00"),
+            contact_mode="PHONE",
+            primary_title="Appartement Denden",
+            status="PUBLISHED",
+            first_seen_at=now,
+            last_seen_at=now,
+        )
+        p_beja = CanonicalProperty(
+            advertiser_id=adv.id,
+            transaction_type="SALE",
+            property_type="LAND_FARM",
+            governorate="Béja",
+            delegation="Béja Nord",
+            price_tnd=Decimal("120000.00"),
+            contact_mode="PHONE",
+            primary_title="Terrain Béja",
+            status="PUBLISHED",
+            first_seen_at=now,
+            last_seen_at=now,
+        )
+        s.add_all([p_manouba, p_beja])
+        s.commit()
+        manouba_id = str(p_manouba.id)
+        beja_id = str(p_beja.id)
+
+    app = create_app(
+        settings=Settings(database_url="sqlite://"),
+        session_factory=sqlite_session_factory,
+    )
+    client = TestClient(app)
+
+    res_manouba = client.get("/api/v1/leads", params={"governorate": "La Manouba"})
+    assert res_manouba.status_code == 200
+    assert [i["id"] for i in res_manouba.json()["items"]] == [manouba_id]
+
+    res_beja = client.get("/api/v1/leads", params={"governorate": "beja"})
+    assert res_beja.status_code == 200
+    assert [i["id"] for i in res_beja.json()["items"]] == [beja_id]

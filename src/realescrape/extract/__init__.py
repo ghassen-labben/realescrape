@@ -11,6 +11,7 @@ from realescrape.extract.unstructured import (
     extract_unstructured_fields,
     extract_with_llm_cache,
     normalize_digits,
+    normalize_governorate,
     normalize_tn_phone,
 )
 
@@ -24,6 +25,7 @@ __all__ = [
     "extract_with_llm_cache",
     "hamming_distance_int64",
     "normalize_digits",
+    "normalize_governorate",
     "normalize_tn_phone",
     "unsigned_to_signed_int64",
 ]

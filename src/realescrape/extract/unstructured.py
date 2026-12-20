@@ -344,6 +344,9 @@ _GOVERNORATE_ALIASES: list[tuple[str, str]] = [
     ("اريانة", "Ariana"),
     ("ben arous", "Ben Arous"),
     ("بن عروس", "Ben Arous"),
+    ("la manouba", "Manouba"),
+    ("la mannouba", "Manouba"),
+    ("mannouba", "Manouba"),
     ("manouba", "Manouba"),
     ("منوبة", "Manouba"),
     ("nabeul", "Nabeul"),
@@ -357,6 +360,7 @@ _GOVERNORATE_ALIASES: list[tuple[str, str]] = [
     ("باجة", "Béja"),
     ("jendouba", "Jendouba"),
     ("جندوبة", "Jendouba"),
+    ("el kef", "Le Kef"),
     ("le kef", "Le Kef"),
     ("kef", "Le Kef"),
     ("الكاف", "Le Kef"),
@@ -392,6 +396,21 @@ _GOVERNORATE_ALIASES: list[tuple[str, str]] = [
     ("kebili", "Kébili"),
     ("قبلي", "Kébili"),
 ]
+
+_GOVERNORATE_CANONICAL_MAP: dict[str, str] = {
+    **{canonical.lower(): canonical for _, canonical in _GOVERNORATE_ALIASES},
+    **{alias.lower(): canonical for alias, canonical in _GOVERNORATE_ALIASES},
+}
+
+
+def normalize_governorate(raw: str | None) -> str | None:
+    if raw is None:
+        return None
+    cleaned = raw.strip()
+    if not cleaned:
+        return None
+    key = re.sub(r"[\s\-_]+", " ", cleaned).lower()
+    return _GOVERNORATE_CANONICAL_MAP.get(key, cleaned)
 
 
 def extract_location(text: str) -> tuple[str | None, str | None]:

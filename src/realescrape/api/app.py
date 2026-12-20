@@ -28,7 +28,7 @@ from realescrape.db.models import (
     SourceState,
 )
 from realescrape.db.session import create_db_engine, create_session_factory
-from realescrape.extract.unstructured import normalize_tn_phone
+from realescrape.extract.unstructured import normalize_governorate, normalize_tn_phone
 from realescrape.fetch.artifacts import store_raw_artifact
 from realescrape.frontier.scheduler import pause_source, resume_source
 from realescrape.intelligence.anti_samsar import record_samsar_flag
@@ -382,7 +382,8 @@ def create_app(
                 )
             )
         if governorate and governorate.strip():
-            filters.append(func.lower(CanonicalProperty.governorate) == governorate.strip().lower())
+            norm_gov = normalize_governorate(governorate) or governorate.strip()
+            filters.append(func.lower(CanonicalProperty.governorate) == norm_gov.lower())
         if delegation and delegation.strip():
             filters.append(func.lower(CanonicalProperty.delegation) == delegation.strip().lower())
 
