@@ -1,0 +1,117 @@
+from __future__ import annotations
+
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session, sessionmaker
+
+from realescrape.adapters import assert_not_gated_html
+from realescrape.api import create_app
+from realescrape.config import Settings
+from realescrape.extract import extract_unstructured_fields, extract_with_llm_cache
+from realescrape.fetch import SourceAccessGateError
+
+FIXTURES_DIR = Path(__file__).parent / "fixtures"
+
+
+@pytest.mark.parametrize(
+    "text,expected_price",
+    [
+        ("Appartement S+2 à vendre La Marsa, prix 320 مليون", Decimal("320000.00")),
+        ("S+2 La Soukra 320 malyoun légèrement négociable", Decimal("320000.00")),
+        ("Villa Gammarth 1.2 مليون دينار", Decimal("1200000.00")),
+        ("Villa Lac 2 prix 1 milliard 200", Decimal("1200000.00")),
+        ("قطعة ارض للبيع المرسى الثمن 1250 ألف دينار", Decimal("1250000.00")),
+        ("Loyer 1 100 DT/mois frais de syndic inclus (80 DT)", Decimal("1100.00")),
+    ],
+)
+def test_derja_and_french_price_normalization(text: str, expected_price: Decimal) -> None:
+    parsed = extract_unstructured_fields(text)
+    assert parsed.price_tnd == expected_price
+
+
+def test_arabic_digits_phone_and_inbox_only_detection() -> None:
+    with_phone = extract_unstructured_fields("شقة للكراء النصر الهاتف: ٩٩ ٠٠٠ ٤٤٤")
+    assert with_phone.phone_e164 == "+21699000444"
+    assert with_phone.inbox_only is False
+    assert with_phone.governorate == "Ariana"
+    assert with_phone.delegation == "Ennasr"
+
+    inbox_post = extract_unstructured_fields("S+2 à vendre Hammamet 260 malyoun. Contact خاص")
+    assert inbox_post.phone_e164 is None
+    assert inbox_post.inbox_only is True
+    assert inbox_post.governorate == "Nabeul"
+    assert inbox_post.delegation == "Hammamet"
+
+
+def test_llm_extraction_cache_prevents_duplicate_calls(db_session: Session) -> None:
+    calls = 0
+
+    class FakeLLM:
+        def extract(self, text: str) -> dict[str, object]:
+            nonlocal calls
+            calls += 1
+            return {"price_tnd": 320000, "summary": text[:20]}
+
+    llm = FakeLLM()
+    first = extract_with_llm_cache(db_session, "S+2  La   Marsa 320 malyoun", llm)
+    second = extract_with_llm_cache(db_session, "S+2 La Marsa 320 malyoun", llm)
+    assert first == second
+    assert calls == 1
+
+
+def test_fb_login_wall_html_raises_access_gate() -> None:
+    html = (FIXTURES_DIR / "fb_login_wall.html").read_text(encoding="utf-8")
+    with pytest.raises(SourceAccessGateError):
+        assert_not_gated_html(html, "https://www.facebook.com/groups/tunis/")
+
+
+def test_facebook_clip_and_webhook_api_intake(
+    sqlite_session_factory: sessionmaker[Session],
+) -> None:
+    app = create_app(
+        settings=Settings(database_url="sqlite://"),
+        session_factory=sqlite_session_factory,
+    )
+    client = TestClient(app)
+
+    clip_resp = client.post(
+        "/api/v1/intake/social-clip",
+        json={
+            "source": "fb_group",
+            "post_url": "https://www.facebook.com/groups/pap.tunisie/posts/101",
+            "raw_text": "S+2 à vendre à La Marsa 115 m²\nPrix: 340 مليون\nالهاتف: 21 000 222",
+            "seller_handle": "fb_owner_1",
+            "seller_name": "Sami Owner",
+            "group_name": "Vente Immo Tunisie",
+        },
+    )
+    assert clip_resp.status_code == 200
+    clip_data = clip_resp.json()
+    assert clip_data["lead"]["status"] == "PUBLISHED"
+    assert clip_data["lead"]["price_tnd"] == "340000.00"
+    assert clip_data["lead"]["contact_phone_e164"] == "+21621000222"
+    assert clip_data["lead"]["governorate"] == "Tunis"
+    assert clip_data["lead"]["delegation"] == "La Marsa"
+
+    hook_resp = client.post(
+        "/api/v1/intake/facebook-webhook",
+        json={
+            "lead_id": "wh_001",
+            "message": "S+1 à louer Ennasr 1200 DT/mois",
+            "phone": "22 000 555",
+            "sender_id": "wa_sender_1",
+            "full_name": "Mouna",
+            "transaction_type": "RENT",
+            "property_type": "APARTMENT",
+            "governorate": "Ariana",
+            "delegation": "Ennasr",
+            "rooms_code": "S+1",
+            "price_tnd": "1200",
+        },
+    )
+    assert hook_resp.status_code == 200
+    assert hook_resp.json()["lead"]["status"] == "PUBLISHED"
+    assert hook_resp.json()["lead"]["contact_phone_e164"] == "+21622000555"
