@@ -1,0 +1,373 @@
+<div
+  class="drawer-backdrop"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="detail-drawer-title"
+  (click)="onBackdropClick($event)"
+>
+  <div class="drawer-panel">
+    <div class="drawer-header">
+      <div class="header-text">
+        <span class="drawer-kicker">Fiche prospect FSBO / FRBO</span>
+        <h2 id="detail-drawer-title" class="drawer-title" dir="auto">
+          @if (detail(); as d) {
+            {{ d.title }}
+          } @else {
+            Chargement…
+          }
+        </h2>
+      </div>
+      <button
+        id="btn-close-detail-drawer"
+        type="button"
+        class="btn btn-ghost btn-icon"
+        aria-label="Fermer la fiche"
+        (click)="closed.emit()"
+      >
+        ✕
+      </button>
+    </div>
+
+    <div class="drawer-body">
+      @if (loading()) {
+        <div class="skeleton" style="height: 160px;"></div>
+        <div class="skeleton" style="height: 28px; width: 65%;"></div>
+        <div class="skeleton" style="height: 96px;"></div>
+      } @else if (errorMsg()) {
+        <div class="notice notice-error">{{ errorMsg() }}</div>
+      } @else if (detail(); as d) {
+        <!-- Photos -->
+        @if (d.photos.length > 0) {
+          <div class="photo-strip">
+            @for (photo of d.photos; track photo.id) {
+              <img [src]="photo.image_url" [alt]="d.title" loading="lazy" />
+            }
+          </div>
+        }
+
+        <!-- Summary tags & price -->
+        <div class="summary-block">
+          <div class="tags-row">
+            <span class="badge badge-primary">{{ txLabels[d.transaction_type] ?? d.transaction_type }}</span>
+            <span class="badge badge-neutral">{{ propTypeLabels[d.property_type] ?? d.property_type }}</span>
+            @if (formatDelta(d.last_price_drop_tnd); as delta) {
+              <span class="badge badge-accent tabular-nums">Baisse ↓ {{ delta }}</span>
+            }
+            @if (d.no_agencies_declared) {
+              <span class="badge badge-danger">Agences s’abstenir</span>
+            }
+          </div>
+
+          <div class="price-headline tabular-nums">
+            <span class="main-price">{{ formatPrice(d.price_tnd, d.transaction_type) }}</span>
+            @if (pricePerM2Text(); as ppm) {
+              <span class="ppm-pill">{{ ppm }}</span>
+            }
+          </div>
+
+          <dl class="specs-grid tabular-nums">
+            <div>
+              <dt>Localisation</dt>
+              <dd>{{ locationText() }}</dd>
+            </div>
+            <div>
+              <dt>Surface</dt>
+              <dd>{{ formatSurface(d.surface_m2) }}</dd>
+            </div>
+            <div>
+              <dt>Pièces</dt>
+              <dd>{{ d.rooms_code || '—' }}</dd>
+            </div>
+            <div>
+              <dt>Première détection</dt>
+              <dd>{{ formatDate(d.first_seen_at) }}</dd>
+            </div>
+          </dl>
+
+          @if (featureList().length > 0) {
+            <div class="tags-row">
+              @for (feat of featureList(); track feat) {
+                <span class="badge badge-success">{{ feat }}</span>
+              }
+            </div>
+          }
+        </div>
+
+        <!-- Contact block -->
+        <section class="section-block">
+          <h3 class="section-title">Contact propriétaire</h3>
+          <div class="contact-box">
+            @if (d.contact_phone_e164) {
+              @if (!phoneRevealed()) {
+                <button
+                  id="detail-btn-reveal-phone"
+                  type="button"
+                  class="btn btn-primary tabular-nums"
+                  (click)="phoneRevealed.set(true)"
+                >
+                  Afficher le numéro ({{ maskPhone(d.contact_phone_e164) }})
+                </button>
+              } @else {
+                <div class="contact-revealed">
+                  <span class="phone-big tabular-nums">{{ formatPhone(d.contact_phone_e164) }}</span>
+                  <div class="contact-btns">
+                    <a
+                      id="detail-link-tel"
+                      class="btn btn-primary btn-sm"
+                      [href]="'tel:' + d.contact_phone_e164"
+                    >
+                      Appeler
+                    </a>
+                    @if (whatsAppUrl(); as wa) {
+                      <a
+                        id="detail-link-wa"
+                        class="btn btn-whatsapp btn-sm"
+                        [href]="wa"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        WhatsApp
+                      </a>
+                    }
+                    <button
+                      id="detail-btn-copy-phone"
+                      type="button"
+                      class="btn btn-sm"
+                      (click)="copyPhone()"
+                    >
+                      {{ copied() ? 'Copié ✓' : 'Copier' }}
+                    </button>
+                  </div>
+                </div>
+              }
+            } @else if (d.contact_handle) {
+              <p class="muted-note">
+                Contact via messagerie privée (Inbox/MP) : <strong>{{ d.contact_handle }}</strong>
+              </p>
+            } @else {
+              <p class="muted-note">Aucun numéro direct détecté — utilisez le lien de l’annonce ci-dessous.</p>
+            }
+          </div>
+        </section>
+
+        <!-- Description -->
+        @if (d.description) {
+          <section class="section-block">
+            <h3 class="section-title">Description originale</h3>
+            <p class="description-text" dir="auto">{{ d.description }}</p>
+          </section>
+        }
+
+        <!-- Advertiser Anti-Samsar dossier -->
+        <section class="section-block">
+          <div class="section-head">
+            <h3 class="section-title">Profil annonceur (anti-samsar)</h3>
+            <div class="trust-meter">
+              <div class="trust-track">
+                <div
+                  class="trust-fill"
+                  [class.medium]="trustPct(d.advertiser.samsar_score) < 75"
+                  [style.width.%]="trustPct(d.advertiser.samsar_score)"
+                ></div>
+              </div>
+              <strong class="tabular-nums">{{ trustPct(d.advertiser.samsar_score) }} % Particulier</strong>
+            </div>
+          </div>
+
+          <dl class="specs-grid tabular-nums">
+            <div>
+              <dt>Nom affiché</dt>
+              <dd>{{ d.advertiser.display_name || 'Particulier' }}</dd>
+            </div>
+            <div>
+              <dt>Biens distincts suivis</dt>
+              <dd>{{ d.advertiser.distinct_properties_count }}</dd>
+            </div>
+            <div>
+              <dt>Délégations distinctes</dt>
+              <dd>{{ d.advertiser.distinct_delegations_count }}</dd>
+            </div>
+            <div>
+              <dt>Annonces max sur portail</dt>
+              <dd>{{ d.advertiser.max_portal_ad_count }}</dd>
+            </div>
+          </dl>
+
+          @if (d.advertiser.classification_reasons.length > 0) {
+            <ul class="reason-list">
+              @for (r of d.advertiser.classification_reasons; track r) {
+                <li>{{ r }}</li>
+              }
+            </ul>
+          }
+        </section>
+
+        <!-- Source Listings -->
+        <section class="section-block">
+          <h3 class="section-title">Annonces liées ({{ d.source_listings.length }})</h3>
+          <div class="listing-rows">
+            @for (sl of d.source_listings; track sl.id) {
+              <div class="listing-row">
+                <div>
+                  <div class="listing-row-title">
+                    <span class="badge badge-neutral">{{ sourceLabels[sl.source] ?? sl.source }}</span>
+                    <span class="tabular-nums">{{ formatPrice(sl.listed_price_tnd) }}</span>
+                    @if (!sl.is_active) {
+                      <span class="badge badge-danger">Retirée</span>
+                    }
+                  </div>
+                  <div class="listing-row-sub">
+                    Vu le {{ formatDate(sl.last_fetched_at) }}
+                  </div>
+                </div>
+                @if (sl.source_url) {
+                  <a
+                    class="btn btn-sm"
+                    [href]="sl.source_url"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Ouvrir ↗
+                  </a>
+                }
+              </div>
+            }
+          </div>
+        </section>
+
+        <!-- Lifecycle events -->
+        @if (d.events.length > 0) {
+          <section class="section-block">
+            <h3 class="section-title">Chronologie des événements</h3>
+            <ol class="timeline">
+              @for (ev of d.events; track ev.id) {
+                <li class="timeline-item">
+                  <span class="timeline-dot"></span>
+                  <div>
+                    <div class="timeline-head">
+                      <strong>{{ eventLabels[ev.event_type] ?? ev.event_type }}</strong>
+                      <span class="timeline-date tabular-nums">{{ formatDate(ev.occurred_at) }}</span>
+                    </div>
+                    @if (ev.old_price_tnd && ev.new_price_tnd) {
+                      <div class="timeline-meta tabular-nums">
+                        {{ formatPrice(ev.old_price_tnd) }} → {{ formatPrice(ev.new_price_tnd) }}
+                      </div>
+                    } @else if (ev.new_price_tnd) {
+                      <div class="timeline-meta tabular-nums">{{ formatPrice(ev.new_price_tnd) }}</div>
+                    }
+                  </div>
+                </li>
+              }
+            </ol>
+          </section>
+        }
+
+        <!-- Compliance & Quality actions -->
+        <section class="section-block actions-panel">
+          <h3 class="section-title">Qualité &amp; conformité INPDP</h3>
+
+          <div class="action-toggles">
+            <button
+              id="detail-btn-toggle-flag"
+              type="button"
+              class="btn btn-warning-outline btn-sm"
+              (click)="showFlagForm.set(!showFlagForm()); showDncConfirm.set(false)"
+            >
+              Signaler comme Samsar / Agence
+            </button>
+            @if (dncTarget()) {
+              <button
+                id="detail-btn-toggle-dnc"
+                type="button"
+                class="btn btn-danger-outline btn-sm"
+                (click)="showDncConfirm.set(!showDncConfirm()); showFlagForm.set(false)"
+              >
+                Ajouter à la liste rouge INPDP
+              </button>
+            }
+          </div>
+
+          @if (showFlagForm()) {
+            <div class="inline-form">
+              <label class="form-label" for="flag-agency-id">Identifiant de votre agence</label>
+              <input
+                id="flag-agency-id"
+                type="text"
+                class="field-input"
+                placeholder="ex: agence-carthage-01"
+                [ngModel]="agencyId()"
+                (ngModelChange)="agencyId.set($event)"
+              />
+              <label class="form-label" for="flag-notes">Justification (optionnel)</label>
+              <textarea
+                id="flag-notes"
+                class="field-textarea"
+                placeholder="Ex: numéro d’intermédiaire ou commission demandée au téléphone"
+                [ngModel]="flagNotes()"
+                (ngModelChange)="flagNotes.set($event)"
+              ></textarea>
+              @if (flagError()) {
+                <div class="notice notice-error">{{ flagError() }}</div>
+              }
+              @if (flagFeedback(); as fb) {
+                <div class="notice notice-ok">
+                  Signalement enregistré ({{ fb.crowdsourced_samsar_flags }} flag(s), score {{ fb.samsar_score }}).
+                </div>
+              }
+              <div class="form-actions">
+                <button
+                  id="detail-btn-submit-flag"
+                  type="button"
+                  class="btn btn-primary btn-sm"
+                  [disabled]="flagBusy()"
+                  (click)="submitSamsarFlag()"
+                >
+                  {{ flagBusy() ? 'Envoi…' : 'Confirmer le signalement' }}
+                </button>
+              </div>
+            </div>
+          }
+
+          @if (showDncConfirm() && dncTarget(); as target) {
+            <div class="inline-form danger-zone">
+              <p class="muted-note">
+                Confirmer le blocage global (Loi organique n° 2004-63) pour
+                <strong>{{ target.label }}</strong>. Toutes les annonces liées seront masquées pour toutes les agences.
+              </p>
+              <label class="form-label" for="dnc-reason">Motif</label>
+              <input
+                id="dnc-reason"
+                type="text"
+                class="field-input"
+                [ngModel]="dncReason()"
+                (ngModelChange)="dncReason.set($event)"
+              />
+              @if (dncError()) {
+                <div class="notice notice-error">{{ dncError() }}</div>
+              }
+              <div class="form-actions">
+                <button
+                  id="detail-btn-cancel-dnc"
+                  type="button"
+                  class="btn btn-sm"
+                  (click)="showDncConfirm.set(false)"
+                >
+                  Annuler
+                </button>
+                <button
+                  id="detail-btn-confirm-dnc"
+                  type="button"
+                  class="btn btn-danger btn-sm"
+                  [disabled]="dncBusy()"
+                  (click)="confirmDnc()"
+                >
+                  {{ dncBusy() ? 'Suppression…' : 'Bloquer définitivement' }}
+                </button>
+              </div>
+            </div>
+          }
+        </section>
+      }
+    </div>
+  </div>
+</div>

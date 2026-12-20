@@ -1,0 +1,342 @@
+<header class="app-header">
+  <div class="header-inner">
+    <a href="/" class="brand" id="brand-home">
+      <span class="brand-mark" aria-hidden="true">R</span>
+      <span class="brand-text">
+        <span class="brand-name">Realescrape</span>
+        <span class="brand-sub">Pige particuliers</span>
+      </span>
+    </a>
+
+    <div class="search-box">
+      <label class="sr-only" for="search-input">Rechercher une annonce</label>
+      <input
+        id="search-input"
+        type="search"
+        class="search-input"
+        placeholder="Rechercher un quartier, mot-clé, titre bleu, S+2…"
+        [ngModel]="searchDraft()"
+        (ngModelChange)="onSearchInput($event)"
+      />
+      @if (searchDraft()) {
+        <button
+          id="btn-clear-search"
+          type="button"
+          class="search-clear"
+          aria-label="Effacer la recherche"
+          (click)="clearSearch()"
+        >
+          ✕
+        </button>
+      }
+    </div>
+
+    <div class="header-actions">
+      @if (facets(); as f) {
+        <span class="header-stat tabular-nums">
+          <strong>{{ f.total_published }}</strong> particuliers actifs
+        </span>
+      }
+      <button
+        id="btn-open-social-clip"
+        type="button"
+        class="btn btn-primary btn-sm"
+        (click)="socialClipOpen.set(true)"
+      >
+        + Clip social
+      </button>
+      <button
+        id="btn-toggle-mobile-filters"
+        type="button"
+        class="btn btn-sm mobile-filter-btn"
+        (click)="mobileFiltersOpen.set(true)"
+      >
+        Filtres @if (activeChips().length > 0) { ({{ activeChips().length }}) }
+      </button>
+    </div>
+  </div>
+</header>
+
+<div class="workspace">
+  <!-- Desktop Filter Sidebar -->
+  <aside class="desktop-sidebar" aria-label="Filtres de recherche">
+    <app-filter-sidebar
+      [filters]="filters()"
+      [facets]="facets()"
+      [activeFilterCount]="activeChips().length"
+      (filtersChange)="patchFilters($event)"
+      (resetFilters)="resetAllFilters()"
+    />
+  </aside>
+
+  <!-- Main Content -->
+  <main class="results-main">
+    <div class="results-header">
+      <div>
+        <h1 class="page-title">Annonces de particuliers vérifiées</h1>
+        <p class="page-subtitle tabular-nums">
+          @if (loading()) {
+            Recherche en cours…
+          } @else {
+            <strong>{{ total() }}</strong>
+            @if (total() <= 1) {
+              annonce correspondante
+            } @else {
+              annonces correspondantes
+            }
+            · Filtrage anti-samsar &amp; conformité INPDP actifs
+          }
+        </p>
+      </div>
+
+      <div class="toolbar">
+        <div class="sort-control">
+          <label class="sort-label" for="sort-select">Trier</label>
+          <select
+            id="sort-select"
+            class="field-select sort-select"
+            [ngModel]="filters().sort"
+            (ngModelChange)="onSortChange($event)"
+          >
+            @for (opt of sortOptions; track opt.value) {
+              <option [value]="opt.value">{{ opt.label }}</option>
+            }
+          </select>
+        </div>
+
+        <div class="view-toggle" role="group" aria-label="Mode d’affichage">
+          <button
+            id="btn-view-grid"
+            type="button"
+            class="toggle-btn"
+            [class.active]="viewMode() === 'grid'"
+            [attr.aria-pressed]="viewMode() === 'grid'"
+            (click)="viewMode.set('grid')"
+          >
+            Cartes
+          </button>
+          <button
+            id="btn-view-table"
+            type="button"
+            class="toggle-btn"
+            [class.active]="viewMode() === 'table'"
+            [attr.aria-pressed]="viewMode() === 'table'"
+            (click)="viewMode.set('table')"
+          >
+            Tableau
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Active Filter Chips -->
+    @if (activeChips().length > 0) {
+      <div class="active-chips-bar" aria-label="Filtres actifs">
+        @for (chip of activeChips(); track chip.id) {
+          <button
+            [id]="chip.id"
+            type="button"
+            class="active-chip"
+            (click)="chip.remove()"
+          >
+            <span>{{ chip.label }}</span>
+            <span aria-hidden="true">×</span>
+          </button>
+        }
+        <button
+          id="btn-clear-all-filters"
+          type="button"
+          class="btn btn-ghost btn-sm"
+          (click)="resetAllFilters()"
+        >
+          Réinitialiser tout
+        </button>
+      </div>
+    }
+
+    <!-- Error state -->
+    @if (errorMsg()) {
+      <div class="state-box error-box" role="alert">
+        <h2>Connexion API indisponible</h2>
+        <p>{{ errorMsg() }}</p>
+        <button id="btn-retry-load" type="button" class="btn btn-primary btn-sm" (click)="retryLoad()">
+          Réessayer
+        </button>
+      </div>
+    } @else if (loading()) {
+      <div class="cards-grid">
+        @for (s of skeletonItems; track s) {
+          <div class="skeleton-card">
+            <div class="skeleton" style="height: 16px; width: 42%;"></div>
+            <div class="skeleton" style="height: 22px; width: 88%;"></div>
+            <div class="skeleton" style="height: 28px; width: 48%;"></div>
+            <div class="skeleton" style="height: 14px; width: 65%;"></div>
+            <div class="skeleton" style="height: 36px; margin-top: 12px;"></div>
+          </div>
+        }
+      </div>
+    } @else if (leads().length === 0) {
+      <div class="state-box empty-box">
+        <h2>Aucun bien particulier ne correspond à ces critères</h2>
+        <p>Élargissez la zone géographique, le budget ou retirez certains filtres pour voir davantage d’annonces.</p>
+        @if (activeChips().length > 0) {
+          <button
+            id="btn-empty-reset"
+            type="button"
+            class="btn btn-primary btn-sm"
+            (click)="resetAllFilters()"
+          >
+            Réinitialiser les filtres
+          </button>
+        }
+      </div>
+    } @else {
+      @if (viewMode() === 'grid') {
+        <section class="cards-grid" aria-label="Résultats en cartes">
+          @for (lead of leads(); track lead.id) {
+            <app-lead-card [lead]="lead" (openDetail)="selectedLeadId.set($event)" />
+          }
+        </section>
+      } @else {
+        <section aria-label="Résultats en tableau">
+          <app-lead-table [leads]="leads()" (openDetail)="selectedLeadId.set($event)" />
+        </section>
+      }
+
+      <!-- Pagination -->
+      <nav class="pagination-bar" aria-label="Pagination des résultats">
+        <span class="pagination-info tabular-nums">
+          Affichage {{ pageRangeStart() }}–{{ pageRangeEnd() }} sur {{ total() }}
+        </span>
+
+        <div class="pagination-controls">
+          <button
+            id="pagination-prev"
+            type="button"
+            class="btn btn-sm"
+            [disabled]="currentPage() <= 1"
+            (click)="goToPage(currentPage() - 1)"
+          >
+            ← Précédent
+          </button>
+
+          @for (p of visiblePages(); track p) {
+            <button
+              [id]="'pagination-page-' + p"
+              type="button"
+              class="btn btn-sm tabular-nums"
+              [class.btn-primary]="p === currentPage()"
+              [attr.aria-current]="p === currentPage() ? 'page' : null"
+              (click)="goToPage(p)"
+            >
+              {{ p }}
+            </button>
+          }
+
+          <button
+            id="pagination-next"
+            type="button"
+            class="btn btn-sm"
+            [disabled]="currentPage() >= totalPages()"
+            (click)="goToPage(currentPage() + 1)"
+          >
+            Suivant →
+          </button>
+        </div>
+
+        <div class="page-size-wrap">
+          <label for="page-size-select" class="sort-label">Par page</label>
+          <select
+            id="page-size-select"
+            class="field-select page-size-select"
+            [ngModel]="filters().limit"
+            (ngModelChange)="onPageSizeChange($event)"
+          >
+            <option [ngValue]="12">12</option>
+            <option [ngValue]="24">24</option>
+            <option [ngValue]="48">48</option>
+          </select>
+        </div>
+      </nav>
+    }
+  </main>
+</div>
+
+<!-- Mobile Filter Drawer -->
+@if (mobileFiltersOpen()) {
+  <div
+    class="drawer-backdrop mobile-only"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Filtres de recherche"
+    (click)="mobileFiltersOpen.set(false)"
+  >
+    <div class="drawer-panel mobile-filter-panel" (click)="$event.stopPropagation()">
+      <div class="drawer-header">
+        <h2 style="font-size: 16px; font-weight: 700;">Filtres avancés</h2>
+        <button
+          id="btn-close-mobile-filters"
+          type="button"
+          class="btn btn-ghost btn-icon"
+          aria-label="Fermer les filtres"
+          (click)="mobileFiltersOpen.set(false)"
+        >
+          ✕
+        </button>
+      </div>
+      <div class="mobile-filter-scroll">
+        <app-filter-sidebar
+          [filters]="filters()"
+          [facets]="facets()"
+          [activeFilterCount]="activeChips().length"
+          (filtersChange)="patchFilters($event)"
+          (resetFilters)="resetAllFilters()"
+        />
+      </div>
+      <div class="mobile-filter-foot">
+        <button
+          id="btn-apply-mobile-filters"
+          type="button"
+          class="btn btn-primary"
+          style="width: 100%;"
+          (click)="mobileFiltersOpen.set(false)"
+        >
+          Voir {{ total() }} résultat(s)
+        </button>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- Lead Detail Drawer -->
+@if (selectedLeadId(); as id) {
+  <app-lead-detail-drawer
+    [leadId]="id"
+    (closed)="selectedLeadId.set(null)"
+    (leadMutated)="onLeadMutated($event)"
+  />
+}
+
+<!-- Social Clip Intake Drawer -->
+@if (socialClipOpen()) {
+  <app-social-clip-drawer
+    (closed)="socialClipOpen.set(false)"
+    (clipIngested)="onClipIngested($event)"
+  />
+}
+
+<!-- Toast -->
+@if (toast()) {
+  <div class="toast-banner" role="status" aria-live="polite">
+    <span>{{ toast() }}</span>
+    <button
+      id="btn-dismiss-toast"
+      type="button"
+      class="toast-close"
+      aria-label="Fermer la notification"
+      (click)="toast.set('')"
+    >
+      ✕
+    </button>
+  </div>
+}

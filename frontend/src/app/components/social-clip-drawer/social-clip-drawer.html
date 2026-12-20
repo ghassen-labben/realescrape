@@ -1,0 +1,200 @@
+<div
+  class="drawer-backdrop"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="clip-drawer-title"
+  (click)="onBackdropClick($event)"
+>
+  <div class="drawer-panel">
+    <div class="drawer-header">
+      <div>
+        <span class="drawer-kicker">Collecte assistée conforme</span>
+        <h2 id="clip-drawer-title" class="drawer-title">Ajouter un clip Facebook</h2>
+      </div>
+      <button
+        id="btn-close-clip-drawer"
+        type="button"
+        class="btn btn-ghost btn-icon"
+        aria-label="Fermer"
+        (click)="closed.emit()"
+      >
+        ✕
+      </button>
+    </div>
+
+    <form class="drawer-body" (ngSubmit)="submit()">
+      <p class="compliance-note">
+        Collez une publication publique ou transmise par un membre (français, arabe ou Derja/Arabizi).
+        Aucun contournement d’authentification ni compte automatisé n’est utilisé.
+      </p>
+
+      <div class="field-block">
+        <label class="form-label" for="clip-source">Source</label>
+        <select
+          id="clip-source"
+          name="source"
+          class="field-select"
+          [ngModel]="source()"
+          (ngModelChange)="source.set($event)"
+        >
+          <option value="fb_group">Groupe Facebook</option>
+          <option value="fb_marketplace">Facebook Marketplace</option>
+        </select>
+      </div>
+
+      <div class="field-block">
+        <label class="form-label" for="clip-raw-text">Texte brut de l’annonce *</label>
+        <textarea
+          id="clip-raw-text"
+          name="rawText"
+          class="field-textarea clip-textarea"
+          dir="auto"
+          placeholder="Ex: S+2 à vendre La Marsa 115 m², 320 malyoun, titre bleu, Tél 20 000 123 (agences s'abstenir)"
+          [ngModel]="rawText()"
+          (ngModelChange)="rawText.set($event)"
+        ></textarea>
+      </div>
+
+      <div class="two-col">
+        <div class="field-block">
+          <label class="form-label" for="clip-title">Titre (optionnel)</label>
+          <input
+            id="clip-title"
+            name="title"
+            type="text"
+            class="field-input"
+            dir="auto"
+            [ngModel]="title()"
+            (ngModelChange)="title.set($event)"
+          />
+        </div>
+        <div class="field-block">
+          <label class="form-label" for="clip-phone">Téléphone (optionnel)</label>
+          <input
+            id="clip-phone"
+            name="phone"
+            type="text"
+            class="field-input tabular-nums"
+            placeholder="20 000 000"
+            [ngModel]="phone()"
+            (ngModelChange)="phone.set($event)"
+          />
+        </div>
+      </div>
+
+      <div class="field-block">
+        <label class="form-label" for="clip-url">URL du post (optionnel)</label>
+        <input
+          id="clip-url"
+          name="postUrl"
+          type="url"
+          class="field-input"
+          placeholder="https://www.facebook.com/groups/..."
+          [ngModel]="postUrl()"
+          (ngModelChange)="postUrl.set($event)"
+        />
+      </div>
+
+      <div class="two-col">
+        <div class="field-block">
+          <label class="form-label" for="clip-seller-handle">Identifiant / handle vendeur</label>
+          <input
+            id="clip-seller-handle"
+            name="sellerHandle"
+            type="text"
+            class="field-input"
+            placeholder="Essentiel si Inbox/MP"
+            [ngModel]="sellerHandle()"
+            (ngModelChange)="sellerHandle.set($event)"
+          />
+        </div>
+        <div class="field-block">
+          <label class="form-label" for="clip-seller-name">Nom du vendeur</label>
+          <input
+            id="clip-seller-name"
+            name="sellerName"
+            type="text"
+            class="field-input"
+            [ngModel]="sellerName()"
+            (ngModelChange)="sellerName.set($event)"
+          />
+        </div>
+      </div>
+
+      @if (source() === 'fb_group') {
+        <div class="field-block">
+          <label class="form-label" for="clip-group-name">Nom du groupe (optionnel)</label>
+          <input
+            id="clip-group-name"
+            name="groupName"
+            type="text"
+            class="field-input"
+            [ngModel]="groupName()"
+            (ngModelChange)="groupName.set($event)"
+          />
+        </div>
+      }
+
+      @if (errorMsg()) {
+        <div class="notice notice-error">{{ errorMsg() }}</div>
+      }
+
+      @if (result(); as res) {
+        <div class="result-card">
+          <div class="result-head">
+            <span
+              class="badge"
+              [class.badge-success]="res.lead.status === 'PUBLISHED'"
+              [class.badge-warning]="res.lead.status === 'QUARANTINED'"
+              [class.badge-danger]="res.lead.status.startsWith('SUPPRESSED')"
+            >
+              {{ res.lead.status }}
+            </span>
+            <span class="badge badge-neutral">{{ res.lead.advertiser_classification }}</span>
+            @if (res.merged_cross_portal) {
+              <span class="badge badge-primary">Fusion multi-portails</span>
+            }
+          </div>
+          <div class="result-summary">
+            <strong>{{ res.lead.title }}</strong>
+            <div class="result-meta tabular-nums">
+              {{ res.lead.transaction_type }} · {{ res.lead.property_type }}
+              @if (res.lead.rooms_code) { · {{ res.lead.rooms_code }} }
+              @if (res.lead.price_tnd) { · {{ res.lead.price_tnd }} TND }
+              @if (formatLeadLocation(res.lead.delegation, res.lead.governorate); as loc) {
+                · {{ loc }}
+              }
+            </div>
+          </div>
+          <button
+            id="btn-clip-new"
+            type="button"
+            class="btn btn-sm"
+            (click)="resetForm()"
+          >
+            Saisir un autre clip
+          </button>
+        </div>
+      }
+
+      <div class="clip-footer">
+        <button
+          id="btn-cancel-clip"
+          type="button"
+          class="btn"
+          (click)="closed.emit()"
+        >
+          Fermer
+        </button>
+        <button
+          id="btn-submit-clip"
+          type="submit"
+          class="btn btn-primary"
+          [disabled]="busy()"
+        >
+          {{ busy() ? 'Analyse en cours…' : 'Analyser et importer' }}
+        </button>
+      </div>
+    </form>
+  </div>
+</div>

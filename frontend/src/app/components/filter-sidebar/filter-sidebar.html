@@ -1,0 +1,356 @@
+<div class="sidebar-inner">
+  <div class="sidebar-top">
+    <h2 class="sidebar-title">Filtres</h2>
+    @if (activeFilterCount() > 0) {
+      <button
+        id="btn-reset-filters-sidebar"
+        type="button"
+        class="btn btn-ghost btn-sm"
+        (click)="resetFilters.emit()"
+      >
+        Réinitialiser ({{ activeFilterCount() }})
+      </button>
+    }
+  </div>
+
+  <!-- Transaction -->
+  <details class="filter-group" open>
+    <summary class="filter-summary">Transaction</summary>
+    <div class="chip-grid">
+      @for (tx of txKeys; track tx) {
+        <button
+          [id]="'filter-tx-' + tx.toLowerCase()"
+          type="button"
+          class="chip"
+          [class.active]="filters().transaction_types.includes(tx)"
+          [attr.aria-pressed]="filters().transaction_types.includes(tx)"
+          (click)="toggleMulti('transaction_types', tx)"
+        >
+          <span>{{ txLabels[tx] }}</span>
+          @if (txCountMap().get(tx); as count) {
+            <span class="chip-count">{{ count }}</span>
+          }
+        </button>
+      }
+    </div>
+  </details>
+
+  <!-- Location -->
+  <details class="filter-group" open>
+    <summary class="filter-summary">Localisation</summary>
+    <div class="field-stack">
+      <label class="field-label" for="filter-governorate">Gouvernorat</label>
+      <select
+        id="filter-governorate"
+        class="field-select"
+        [ngModel]="filters().governorate"
+        (ngModelChange)="onGovernorateChange($event)"
+      >
+        <option value="">Tous les gouvernorats</option>
+        @for (opt of governorateOptions(); track opt.value) {
+          <option [value]="opt.value">
+            {{ opt.value }}@if (opt.count > 0) { ({{ opt.count }})}
+          </option>
+        }
+      </select>
+
+      <label class="field-label" for="filter-delegation">Délégation / Quartier</label>
+      <select
+        id="filter-delegation"
+        class="field-select"
+        [disabled]="!filters().governorate || delegationOptions().length === 0"
+        [ngModel]="filters().delegation"
+        (ngModelChange)="onDelegationChange($event)"
+      >
+        <option value="">
+          @if (!filters().governorate) {
+            Choisissez un gouvernorat
+          } @else if (delegationOptions().length === 0) {
+            Aucune délégation disponible
+          } @else {
+            Toutes les délégations
+          }
+        </option>
+        @for (d of delegationOptions(); track d.value) {
+          <option [value]="d.value">{{ d.value }} ({{ d.count }})</option>
+        }
+      </select>
+    </div>
+  </details>
+
+  <!-- Property Type -->
+  <details class="filter-group" open>
+    <summary class="filter-summary">Type de bien</summary>
+    <div class="chip-grid">
+      @for (pt of propTypeKeys; track pt) {
+        <button
+          [id]="'filter-type-' + pt.toLowerCase()"
+          type="button"
+          class="chip"
+          [class.active]="filters().property_types.includes(pt)"
+          [attr.aria-pressed]="filters().property_types.includes(pt)"
+          (click)="toggleMulti('property_types', pt)"
+        >
+          <span>{{ propTypeLabels[pt] }}</span>
+          @if (propTypeCountMap().get(pt); as count) {
+            <span class="chip-count">{{ count }}</span>
+          }
+        </button>
+      }
+    </div>
+  </details>
+
+  <!-- Rooms -->
+  <details class="filter-group" open>
+    <summary class="filter-summary">Pièces (typologie)</summary>
+    <div class="chip-grid">
+      @for (room of roomsOptions; track room) {
+        <button
+          [id]="'filter-room-' + room.replace('+', '').toLowerCase()"
+          type="button"
+          class="chip"
+          [class.active]="filters().rooms_codes.includes(room)"
+          [attr.aria-pressed]="filters().rooms_codes.includes(room)"
+          (click)="toggleMulti('rooms_codes', room)"
+        >
+          <span>{{ room }}</span>
+          @if (roomCountMap().get(room); as count) {
+            <span class="chip-count">{{ count }}</span>
+          }
+        </button>
+      }
+    </div>
+  </details>
+
+  <!-- Budget -->
+  <details class="filter-group" open>
+    <summary class="filter-summary">Budget (TND)</summary>
+    <div class="range-row">
+      <div class="range-col">
+        <label class="field-label" for="filter-min-price">Min</label>
+        <input
+          id="filter-min-price"
+          type="number"
+          min="0"
+          step="100"
+          class="field-input tabular-nums"
+          placeholder="0"
+          [ngModel]="minPriceDraft()"
+          (ngModelChange)="onNumericDraftChange('min_price', $event)"
+        />
+      </div>
+      <div class="range-col">
+        <label class="field-label" for="filter-max-price">Max</label>
+        <input
+          id="filter-max-price"
+          type="number"
+          min="0"
+          step="100"
+          class="field-input tabular-nums"
+          placeholder="Illimité"
+          [ngModel]="maxPriceDraft()"
+          (ngModelChange)="onNumericDraftChange('max_price', $event)"
+        />
+      </div>
+    </div>
+    <div class="preset-row">
+      @for (preset of budgetPresets(); track preset.label) {
+        <button
+          [id]="'filter-budget-preset-' + $index"
+          type="button"
+          class="preset-btn"
+          (click)="applyBudgetPreset(preset.min, preset.max)"
+        >
+          {{ preset.label }}
+        </button>
+      }
+    </div>
+  </details>
+
+  <!-- Surface -->
+  <details class="filter-group" open>
+    <summary class="filter-summary">Surface (m²)</summary>
+    <div class="range-row">
+      <div class="range-col">
+        <label class="field-label" for="filter-min-surface">Min</label>
+        <input
+          id="filter-min-surface"
+          type="number"
+          min="0"
+          step="10"
+          class="field-input tabular-nums"
+          placeholder="0"
+          [ngModel]="minSurfaceDraft()"
+          (ngModelChange)="onNumericDraftChange('min_surface', $event)"
+        />
+      </div>
+      <div class="range-col">
+        <label class="field-label" for="filter-max-surface">Max</label>
+        <input
+          id="filter-max-surface"
+          type="number"
+          min="0"
+          step="10"
+          class="field-input tabular-nums"
+          placeholder="Illimité"
+          [ngModel]="maxSurfaceDraft()"
+          (ngModelChange)="onNumericDraftChange('max_surface', $event)"
+        />
+      </div>
+    </div>
+  </details>
+
+  <!-- Sources -->
+  <details class="filter-group" open>
+    <summary class="filter-summary">Sources</summary>
+    <div class="chip-grid">
+      @for (src of sourceKeys; track src) {
+        <button
+          [id]="'filter-source-' + src"
+          type="button"
+          class="chip"
+          [class.active]="filters().sources.includes(src)"
+          [attr.aria-pressed]="filters().sources.includes(src)"
+          (click)="toggleMulti('sources', src)"
+        >
+          <span>{{ sourceLabels[src] }}</span>
+          @if (sourceCountMap().get(src); as count) {
+            <span class="chip-count">{{ count }}</span>
+          }
+        </button>
+      }
+    </div>
+  </details>
+
+  <!-- Contact & FSBO Quality -->
+  <details class="filter-group" open>
+    <summary class="filter-summary">Contact &amp; qualité FSBO</summary>
+    <div class="chip-grid">
+      @for (cm of contactKeys; track cm) {
+        <button
+          [id]="'filter-contact-' + cm.toLowerCase()"
+          type="button"
+          class="chip"
+          [class.active]="filters().contact_modes.includes(cm)"
+          [attr.aria-pressed]="filters().contact_modes.includes(cm)"
+          (click)="toggleMulti('contact_modes', cm)"
+        >
+          <span>{{ contactLabels[cm] }}</span>
+          @if (contactCountMap().get(cm); as count) {
+            <span class="chip-count">{{ count }}</span>
+          }
+        </button>
+      }
+    </div>
+    <div class="slider-block">
+      <div class="slider-head">
+        <label class="field-label" for="filter-trust-min">Confiance Particulier</label>
+        <span class="slider-value tabular-nums">
+          @if (trustMinPercent() <= 40) {
+            Tous (≥ 40 %)
+          } @else {
+            ≥ {{ trustMinPercent() }} %
+          }
+        </span>
+      </div>
+      <input
+        id="filter-trust-min"
+        type="range"
+        min="40"
+        max="100"
+        step="5"
+        class="range-slider"
+        [ngModel]="trustMinPercent()"
+        (ngModelChange)="onTrustSliderChange($event)"
+      />
+    </div>
+    <label class="check-row" for="filter-exclude-no-agencies">
+      <input
+        id="filter-exclude-no-agencies"
+        type="checkbox"
+        [ngModel]="filters().exclude_no_agencies_declared"
+        (ngModelChange)="onCheckboxChange('exclude_no_agencies_declared', $event)"
+      />
+      <span>Exclure « Agences s’abstenir »</span>
+    </label>
+  </details>
+
+  <!-- Signals & Lifecycle Events -->
+  <details class="filter-group" open>
+    <summary class="filter-summary">Signaux &amp; événements</summary>
+    <div class="chip-grid">
+      @for (ev of eventKeys; track ev) {
+        <button
+          [id]="'filter-event-' + ev.toLowerCase()"
+          type="button"
+          class="chip"
+          [class.active]="filters().event_types.includes(ev)"
+          [attr.aria-pressed]="filters().event_types.includes(ev)"
+          (click)="toggleMulti('event_types', ev)"
+        >
+          <span>{{ eventLabels[ev] }}</span>
+          @if (eventCountMap().get(ev); as count) {
+            <span class="chip-count">{{ count }}</span>
+          }
+        </button>
+      }
+    </div>
+    <div class="check-stack">
+      <label class="check-row" for="filter-has-price-drop">
+        <input
+          id="filter-has-price-drop"
+          type="checkbox"
+          [ngModel]="filters().has_price_drop"
+          (ngModelChange)="onCheckboxChange('has_price_drop', $event)"
+        />
+        <span>Baisse de prix uniquement</span>
+      </label>
+      <label class="check-row" for="filter-multi-portal">
+        <input
+          id="filter-multi-portal"
+          type="checkbox"
+          [ngModel]="filters().multi_portal_only"
+          (ngModelChange)="onCheckboxChange('multi_portal_only', $event)"
+        />
+        <span>Multi-portails uniquement</span>
+      </label>
+    </div>
+  </details>
+
+  <!-- Attributes -->
+  <details class="filter-group" open>
+    <summary class="filter-summary">Équipements &amp; papier</summary>
+    <div class="chip-grid">
+      @for (feat of featureKeys; track feat) {
+        <button
+          [id]="'filter-feature-' + feat"
+          type="button"
+          class="chip"
+          [class.active]="filters().features.includes(feat)"
+          [attr.aria-pressed]="filters().features.includes(feat)"
+          (click)="toggleMulti('features', feat)"
+        >
+          <span>{{ featureLabels[feat] }}</span>
+          @if (featureCountMap().get(feat); as count) {
+            <span class="chip-count">{{ count }}</span>
+          }
+        </button>
+      }
+    </div>
+  </details>
+
+  <!-- Freshness -->
+  <details class="filter-group" open>
+    <summary class="filter-summary">Fraîcheur de détection</summary>
+    <select
+      id="filter-freshness"
+      class="field-select"
+      [ngModel]="filters().freshness"
+      (ngModelChange)="onFreshnessChange($event)"
+    >
+      @for (opt of freshnessOptions; track opt.value) {
+        <option [value]="opt.value">{{ opt.label }}</option>
+      }
+    </select>
+  </details>
+</div>

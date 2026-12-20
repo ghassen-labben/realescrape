@@ -1,0 +1,130 @@
+<div class="table-wrap">
+  <table class="leads-table" id="leads-table">
+    <thead>
+      <tr>
+        <th scope="col">Bien &amp; localisation</th>
+        <th scope="col">Transaction</th>
+        <th scope="col" class="num-col">Prix (TND)</th>
+        <th scope="col">Surface / pièces</th>
+        <th scope="col">Sources &amp; signaux</th>
+        <th scope="col">Confiance</th>
+        <th scope="col">Contact</th>
+        <th scope="col"><span class="sr-only">Actions</span></th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (lead of leads(); track lead.id) {
+        <tr
+          [id]="'lead-row-' + lead.id"
+          class="lead-row"
+          (click)="openDetail.emit(lead.id)"
+        >
+          <td class="title-cell">
+            <div class="row-title" dir="auto">{{ lead.title }}</div>
+            <div class="row-sub">
+              {{ locationOf(lead) }} · {{ formatRelDate(lead.first_seen_at) }}
+            </div>
+          </td>
+          <td>
+            <div class="stack-cell">
+              <span
+                class="badge"
+                [class.badge-primary]="lead.transaction_type === 'SALE'"
+                [class.badge-neutral]="lead.transaction_type !== 'SALE'"
+              >
+                {{ txLabels[lead.transaction_type] ?? lead.transaction_type }}
+              </span>
+              <span class="row-sub">
+                {{ propTypeLabels[lead.property_type] ?? lead.property_type }}
+              </span>
+            </div>
+          </td>
+          <td class="num-col tabular-nums">
+            <div class="row-price">{{ formatPrice(lead.price_tnd, lead.transaction_type) }}</div>
+            @if (formatDelta(lead.last_price_drop_tnd); as delta) {
+              <div class="row-drop">↓ {{ delta }}</div>
+            }
+          </td>
+          <td class="tabular-nums">
+            <div>{{ lead.rooms_code || '—' }}</div>
+            <div class="row-sub">{{ formatSurface(lead.surface_m2) }}</div>
+          </td>
+          <td>
+            <div class="tags-wrap">
+              @for (src of lead.sources_seen; track src) {
+                <span class="badge badge-neutral">{{ sourceLabels[src] ?? src }}</span>
+              }
+              @if (lead.no_agencies_declared) {
+                <span class="badge badge-danger">No agences</span>
+              }
+              @for (ev of lead.lifecycle_events; track ev) {
+                @if (ev !== 'NEW_OWNER_LEAD' && ev !== 'PRICE_DROP') {
+                  <span class="badge badge-warning">{{ eventLabels[ev] ?? ev }}</span>
+                }
+              }
+            </div>
+          </td>
+          <td>
+            <div class="trust-meter">
+              <div class="trust-track">
+                <div
+                  class="trust-fill"
+                  [class.medium]="trustPct(lead.samsar_score) < 75"
+                  [style.width.%]="trustPct(lead.samsar_score)"
+                ></div>
+              </div>
+              <span class="tabular-nums">{{ trustPct(lead.samsar_score) }}%</span>
+            </div>
+          </td>
+          <td (click)="$event.stopPropagation()">
+            @if (lead.contact_phone_e164) {
+              @if (!isRevealed(lead.id)) {
+                <button
+                  [id]="'table-reveal-' + lead.id"
+                  type="button"
+                  class="btn btn-primary btn-sm tabular-nums"
+                  (click)="revealPhone($event, lead.id)"
+                >
+                  {{ maskPhone(lead.contact_phone_e164) }}
+                </button>
+              } @else {
+                <div class="contact-inline">
+                  <a
+                    class="row-phone tabular-nums"
+                    [href]="'tel:' + lead.contact_phone_e164"
+                  >
+                    {{ formatPhone(lead.contact_phone_e164) }}
+                  </a>
+                  @if (buildWa(lead.contact_phone_e164, lead.title); as wa) {
+                    <a
+                      class="btn btn-whatsapp btn-sm"
+                      [href]="wa"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      WA
+                    </a>
+                  }
+                </div>
+              }
+            } @else if (lead.contact_mode === 'INBOX_ONLY') {
+              <span class="badge badge-warning">Inbox / MP</span>
+            } @else {
+              <span class="row-sub">Via annonce</span>
+            }
+          </td>
+          <td (click)="$event.stopPropagation()">
+            <button
+              [id]="'table-detail-' + lead.id"
+              type="button"
+              class="btn btn-ghost btn-sm"
+              (click)="openDetail.emit(lead.id)"
+            >
+              Détails
+            </button>
+          </td>
+        </tr>
+      }
+    </tbody>
+  </table>
+</div>

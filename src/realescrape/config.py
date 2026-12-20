@@ -19,6 +19,10 @@ class Settings(BaseSettings):
     block_private_ips: bool = True
     samsar_score_threshold: float = 0.60
     stale_unsold_days: int = 21
+    cors_allow_origins: list[str] = [
+        "http://localhost:4200",
+        "http://127.0.0.1:4200",
+    ]
 
 
 @lru_cache(maxsize=1)

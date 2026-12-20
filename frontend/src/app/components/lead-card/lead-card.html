@@ -1,0 +1,159 @@
+<article class="lead-card" [id]="'lead-card-' + lead().id" (click)="onOpen()">
+  @if (lead().thumbnail_url && !imageFailed()) {
+    <div class="card-media">
+      <img
+        [src]="lead().thumbnail_url"
+        [alt]="lead().title"
+        loading="lazy"
+        (error)="onImageError()"
+      />
+      <span class="media-tx badge badge-primary">{{ txLabel() }}</span>
+    </div>
+  }
+
+  <div class="card-body">
+    <div class="card-tags">
+      @if (!lead().thumbnail_url || imageFailed()) {
+        <span
+          class="badge"
+          [class.badge-primary]="lead().transaction_type === 'SALE'"
+          [class.badge-neutral]="lead().transaction_type !== 'SALE'"
+        >
+          {{ txLabel() }}
+        </span>
+      }
+      <span class="badge badge-neutral">{{ propTypeLabel() }}</span>
+      @for (src of sourceBadges(); track src.code) {
+        <span class="badge badge-neutral">{{ src.label }}</span>
+      }
+      @if (priceDelta()) {
+        <span class="badge badge-accent tabular-nums">↓ {{ priceDelta() }}</span>
+      }
+      @for (ev of signalEvents(); track ev.code) {
+        @if (ev.code !== 'PRICE_DROP') {
+          <span class="badge badge-warning">{{ ev.label }}</span>
+        }
+      }
+      @if (lead().no_agencies_declared) {
+        <span class="badge badge-danger">Agences s’abstenir</span>
+      }
+    </div>
+
+    <div class="card-heading">
+      <h3 class="card-title" dir="auto">{{ lead().title }}</h3>
+      <p class="card-location">{{ locationText() }}</p>
+    </div>
+
+    <div class="card-price-row">
+      <span class="card-price tabular-nums">{{ priceText() }}</span>
+      @if (pricePerM2()) {
+        <span class="card-ppm tabular-nums">{{ pricePerM2() }}</span>
+      }
+    </div>
+
+    <div class="card-specs tabular-nums">
+      @if (lead().rooms_code) {
+        <span class="spec-item">{{ lead().rooms_code }}</span>
+      }
+      @if (surfaceText() !== '—') {
+        <span class="spec-item">{{ surfaceText() }}</span>
+      }
+      <span class="spec-item muted">{{ relativeSeen() }}</span>
+    </div>
+
+    @if (featureTags().length > 0) {
+      <div class="card-features">
+        @for (feat of featureTags(); track feat) {
+          <span class="feature-tag">{{ feat }}</span>
+        }
+      </div>
+    }
+
+    <div class="card-footer" (click)="$event.stopPropagation()">
+      <div class="trust-meter" [title]="'Score anti-samsar : ' + lead().samsar_score">
+        <div class="trust-track">
+          <div
+            class="trust-fill"
+            [class.medium]="trustPct() < 75"
+            [style.width.%]="trustPct()"
+          ></div>
+        </div>
+        <span class="tabular-nums">{{ trustPct() }} % Particulier</span>
+      </div>
+
+      <div class="card-actions">
+        @if (lead().contact_phone_e164) {
+          @if (!phoneRevealed()) {
+            <button
+              [id]="'btn-reveal-phone-' + lead().id"
+              type="button"
+              class="btn btn-primary btn-sm tabular-nums"
+              (click)="revealPhone($event)"
+            >
+              Afficher {{ maskedPhone() }}
+            </button>
+          } @else {
+            <a
+              [id]="'link-tel-' + lead().id"
+              class="btn btn-primary btn-sm tabular-nums"
+              [href]="'tel:' + lead().contact_phone_e164"
+            >
+              {{ displayPhone() }}
+            </a>
+            @if (whatsAppUrl(); as wa) {
+              <a
+                [id]="'link-wa-' + lead().id"
+                class="btn btn-whatsapp btn-sm"
+                [href]="wa"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                WhatsApp
+              </a>
+            }
+            <button
+              [id]="'btn-copy-phone-' + lead().id"
+              type="button"
+              class="btn btn-sm"
+              (click)="copyPhone($event)"
+            >
+              {{ copied() ? 'Copié' : 'Copier' }}
+            </button>
+          }
+        } @else if (lead().contact_mode === 'INBOX_ONLY') {
+          <span class="badge badge-warning">Inbox / MP</span>
+          @if (lead().primary_source_url) {
+            <a
+              [id]="'link-source-' + lead().id"
+              class="btn btn-sm"
+              [href]="lead().primary_source_url"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Ouvrir l’annonce ↗
+            </a>
+          }
+        } @else if (lead().primary_source_url) {
+          <a
+            [id]="'link-source-' + lead().id"
+            class="btn btn-sm"
+            [href]="lead().primary_source_url"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Voir l’annonce ↗
+          </a>
+        }
+
+        <button
+          [id]="'btn-detail-' + lead().id"
+          type="button"
+          class="btn btn-ghost btn-sm"
+          (click)="onOpen()"
+        >
+          Détails
+        </button>
+      </div>
+    </div>
+  </div>
+</article>

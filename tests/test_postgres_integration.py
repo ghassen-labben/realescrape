@@ -137,3 +137,120 @@ def test_postgres_gin_index_skip_locked_and_phash_dedup(pg_engine) -> None:
             {"a": src, "b": src_a, "c": src_b},
         )
         s.commit()
+
+
+def test_postgres_leads_api_jsonb_feature_and_facets(pg_engine) -> None:
+    from fastapi.testclient import TestClient
+
+    from realescrape.api import create_app
+    from realescrape.config import Settings
+
+    session_factory = create_session_factory(pg_engine)
+    app = create_app(
+        settings=Settings(database_url=get_settings().database_url),
+        session_factory=session_factory,
+    )
+    client = TestClient(app)
+
+    unique_suffix = uuid.uuid4().hex[:6]
+    marker = f"PGVERIFY{unique_suffix}"
+    t0 = datetime.now(UTC) - timedelta(hours=2)
+    t1 = datetime.now(UTC) - timedelta(minutes=30)
+
+    created_prop_id = None
+    created_adv_id = None
+    created_artifact_ids: list[str] = []
+
+    try:
+        with session_factory() as s:
+            art1 = store_raw_artifact(
+                s,
+                source="fb_marketplace",
+                job_type="CLIP_PARSE",
+                body=json.dumps(
+                    {
+                        "source": "fb_marketplace",
+                        "external_id": f"fb_api_{unique_suffix}",
+                        "post_url": f"https://www.facebook.com/marketplace/item/api_{unique_suffix}",
+                        "raw_text": (
+                            f"S+2 à vendre La Marsa 115 m² {marker} Titre bleu\n"
+                            "Prix: 350 مليون\nTél 28 111 333"
+                        ),
+                        "seller_handle": f"pg_api_seller_{unique_suffix}",
+                    }
+                ).encode("utf-8"),
+                content_type="application/json",
+                fetch_mode="ASSISTED_CLIP",
+                fetched_at=t0,
+            )
+            r1 = process_listing_artifact(s, art1)
+            created_artifact_ids.append(str(art1.id))
+            created_prop_id = r1.canonical_property.id
+            created_adv_id = r1.advertiser.id
+
+            art2 = store_raw_artifact(
+                s,
+                source="fb_marketplace",
+                job_type="CLIP_PARSE",
+                body=json.dumps(
+                    {
+                        "source": "fb_marketplace",
+                        "external_id": f"fb_api_{unique_suffix}",
+                        "post_url": f"https://www.facebook.com/marketplace/item/api_{unique_suffix}",
+                        "raw_text": (
+                            f"S+2 à vendre La Marsa 115 m² {marker} Titre bleu\n"
+                            "Prix: 325 malyoun\nTél 28 111 333"
+                        ),
+                        "seller_handle": f"pg_api_seller_{unique_suffix}",
+                    }
+                ).encode("utf-8"),
+                content_type="application/json",
+                fetch_mode="ASSISTED_CLIP",
+                fetched_at=t1,
+            )
+            process_listing_artifact(s, art2)
+            created_artifact_ids.append(str(art2.id))
+            s.commit()
+
+        res = client.get(
+            "/api/v1/leads",
+            params={
+                "q": marker,
+                "feature": "titre_bleu",
+                "source": "fb_marketplace",
+                "rooms_code": "S 2",
+                "sort": "price_drop_desc",
+                "first_seen_after": (datetime.now(UTC) - timedelta(days=1)).isoformat(),
+            },
+        )
+        assert res.status_code == 200
+        body = res.json()
+        assert body["total"] == 1
+        assert body["items"][0]["id"] == str(created_prop_id)
+        assert body["items"][0]["last_price_drop_tnd"] == "25000.00"
+
+        facets = client.get("/api/v1/leads/facets")
+        assert facets.status_code == 200
+        assert facets.json()["total_published"] >= 1
+
+        detail = client.get(f"/api/v1/leads/{created_prop_id}")
+        assert detail.status_code == 200
+        assert detail.json()["id"] == str(created_prop_id)
+    finally:
+        with session_factory() as s:
+            if created_prop_id is not None:
+                s.execute(
+                    text("DELETE FROM canonical_properties WHERE id = :pid"),
+                    {"pid": created_prop_id},
+                )
+            if created_adv_id is not None:
+                s.execute(
+                    text("DELETE FROM advertisers WHERE id = :aid"),
+                    {"aid": created_adv_id},
+                )
+            for aid in created_artifact_ids:
+                s.execute(
+                    text("DELETE FROM raw_artifacts WHERE id = :id"),
+                    {"id": uuid.UUID(aid)},
+                )
+            s.commit()
