@@ -7,8 +7,10 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from realescrape.adapters.base import PortalAdapter
 from realescrape.adapters.facebook import FacebookAdapter
-from realescrape.adapters.tayara import TAYARA_BASE_URL, TayaraAdapter
+from realescrape.adapters.registry import ALL_PORTAL_SOURCES, get_portal_adapter
+from realescrape.adapters.tayara import TayaraAdapter
 from realescrape.compliance.gate import apply_publish_gate
 from realescrape.db.models import (
     Advertiser,
@@ -47,11 +49,11 @@ class ListingPipelineResult:
     stale_skipped: bool
 
 
-def process_tayara_index_artifact(
+def process_portal_index_artifact(
     session: Session,
     artifact: RawArtifact,
     *,
-    adapter: TayaraAdapter | None = None,
+    adapter: PortalAdapter | None = None,
     page: int = 1,
     max_pages: int = 1,
     max_detail_jobs: int | None = None,
@@ -60,9 +62,11 @@ def process_tayara_index_artifact(
     ignore_watermark: bool = False,
     now: datetime | None = None,
 ) -> IndexPollResult:
-    tayara = adapter or TayaraAdapter()
-    state = ensure_source_state(session, tayara.source)
-    cards = tayara.parse_index(artifact)
+    portal_adapter = adapter or get_portal_adapter(artifact.source)
+    state = ensure_source_state(
+        session, portal_adapter.source, min_interval_ms=portal_adapter.min_interval_ms
+    )
+    cards = portal_adapter.parse_index(artifact)
     scheduled_at = now or artifact.fetched_at
 
     result = IndexPollResult(cards_seen=len(cards))
@@ -76,11 +80,15 @@ def process_tayara_index_artifact(
     budget_exhausted = False
 
     for card in cards:
-        if newest_seen_id is None:
+        if not card.is_promoted and newest_seen_id is None:
             newest_seen_id = card.external_id
             newest_seen_ts = card.published_at
 
-        if effective_watermark_id and card.external_id == effective_watermark_id:
+        if (
+            not card.is_promoted
+            and effective_watermark_id
+            and card.external_id == effective_watermark_id
+        ):
             result.watermark_hit = True
             break
 
@@ -115,9 +123,9 @@ def process_tayara_index_artifact(
             priority=20,
             next_eligible_at=scheduled_at,
             payload_meta={
-                "listed_price_tnd": str(card.listed_price_tnd)
-                if card.listed_price_tnd is not None
-                else None,
+                "listed_price_tnd": (
+                    str(card.listed_price_tnd) if card.listed_price_tnd is not None else None
+                ),
                 "published_at": pub_token,
             },
         )
@@ -135,29 +143,58 @@ def process_tayara_index_artifact(
             None if max_detail_jobs is None else max(0, max_detail_jobs - result.detail_jobs_queued)
         )
         if remaining_details is None or remaining_details > 0:
-            active_poll_id = poll_id or str(artifact.id)
             next_page = page + 1
-            next_job = enqueue_job(
-                session,
-                source=tayara.source,
-                job_type="INDEX_POLL",
-                dedup_key=f"tayara:INDEX_POLL:{active_poll_id}:p{next_page}",
-                target_url=f"{TAYARA_BASE_URL}/listing/c/immobilier/?page={next_page}",
-                priority=15,
-                next_eligible_at=scheduled_at,
-                payload_meta={
-                    "page": next_page,
-                    "max_pages": max_pages,
-                    "max_detail_jobs": remaining_details,
-                    "previous_watermark_id": effective_watermark_id,
-                    "poll_id": active_poll_id,
-                    "ignore_watermark": ignore_watermark,
-                },
-            )
-            result.next_page_queued = next_job is not None
+            next_url = portal_adapter.build_index_url(next_page)
+            if next_url:
+                active_poll_id = poll_id or str(artifact.id)
+                next_job = enqueue_job(
+                    session,
+                    source=portal_adapter.source,
+                    job_type="INDEX_POLL",
+                    dedup_key=f"{portal_adapter.source}:INDEX_POLL:{active_poll_id}:p{next_page}",
+                    target_url=next_url,
+                    priority=15,
+                    next_eligible_at=scheduled_at,
+                    payload_meta={
+                        "page": next_page,
+                        "max_pages": max_pages,
+                        "max_detail_jobs": remaining_details,
+                        "previous_watermark_id": effective_watermark_id,
+                        "poll_id": active_poll_id,
+                        "ignore_watermark": ignore_watermark,
+                    },
+                )
+                result.next_page_queued = next_job is not None
 
     session.flush()
     return result
+
+
+def process_tayara_index_artifact(
+    session: Session,
+    artifact: RawArtifact,
+    *,
+    adapter: TayaraAdapter | None = None,
+    page: int = 1,
+    max_pages: int = 1,
+    max_detail_jobs: int | None = None,
+    previous_watermark_id: str | None = None,
+    poll_id: str | None = None,
+    ignore_watermark: bool = False,
+    now: datetime | None = None,
+) -> IndexPollResult:
+    return process_portal_index_artifact(
+        session,
+        artifact,
+        adapter=adapter or TayaraAdapter(),
+        page=page,
+        max_pages=max_pages,
+        max_detail_jobs=max_detail_jobs,
+        previous_watermark_id=previous_watermark_id,
+        poll_id=poll_id,
+        ignore_watermark=ignore_watermark,
+        now=now,
+    )
 
 
 def mark_source_listing_removed(
@@ -259,8 +296,8 @@ def process_listing_artifact(
     samsar_score_threshold: float = 0.60,
     ocr_provider: OCRProviderProtocol | None = None,
 ) -> ListingPipelineResult:
-    if artifact.source == "tayara":
-        candidate = TayaraAdapter().parse_detail(artifact)
+    if artifact.source in ALL_PORTAL_SOURCES:
+        candidate = get_portal_adapter(artifact.source).parse_detail(artifact)
     elif artifact.source == "fb_lead_webhook":
         candidate = FacebookAdapter().parse_lead_webhook(artifact)
     elif artifact.source in {"fb_marketplace", "fb_group"}:

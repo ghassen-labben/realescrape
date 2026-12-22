@@ -265,6 +265,10 @@ export const PROPERTY_TYPE_LABELS: Record<string, string> = {
 
 export const SOURCE_LABELS: Record<string, string> = {
   tayara: 'Tayara',
+  mubawab: 'Mubawab',
+  menzili: 'Menzili',
+  tunisie_annonce: 'Tunisie-Annonce',
+  afariat: 'Afariat',
   fb_marketplace: 'FB Marketplace',
   fb_group: 'FB Groupes',
   fb_lead_webhook: 'FB Lead Webhook',

@@ -80,6 +80,11 @@ def _slugify_segment(text: str) -> str:
 class TayaraAdapter:
     source = "tayara"
     version = TAYARA_ADAPTER_VERSION
+    fetch_mode = "HTTP_EMBEDDED_JSON"
+    min_interval_ms = 1500
+
+    def build_index_url(self, page: int) -> str:
+        return f"{TAYARA_BASE_URL}/listing/c/immobilier/?page={page}"
 
     def parse_index(self, artifact: RawArtifact) -> list[IndexCardSummary]:
         raw_bytes = read_artifact_bytes(artifact)

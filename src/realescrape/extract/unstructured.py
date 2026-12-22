@@ -75,7 +75,9 @@ def normalize_tn_phone(raw: str | None) -> str | None:
         return None
     text = normalize_digits(raw)
     digits = re.sub(r"\D", "", text)
-    if digits.startswith("00216"):
+    if digits.startswith("216216") and len(digits) == 14:
+        digits = digits[6:]
+    elif digits.startswith("00216"):
         digits = digits[5:]
     elif digits.startswith("216") and len(digits) == 11:
         digits = digits[3:]

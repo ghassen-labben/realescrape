@@ -2,9 +2,12 @@ from __future__ import annotations
 
 from datetime import datetime
 from decimal import Decimal
-from typing import Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 from pydantic import BaseModel, Field
+
+if TYPE_CHECKING:
+    from realescrape.db.models import RawArtifact
 
 
 class ListingRemovedOnSourceError(LookupError):
@@ -19,10 +22,22 @@ class IndexCardSummary(BaseModel):
     listed_price_tnd: Decimal | None = None
     published_at: datetime | None = None
     is_shop: bool = False
+    is_promoted: bool = False
     publisher_id: str | None = None
     publisher_name: str | None = None
     governorate: str | None = None
     delegation: str | None = None
+
+
+class PortalAdapter(Protocol):
+    source: str
+    version: str
+    fetch_mode: str
+    min_interval_ms: int
+
+    def build_index_url(self, page: int) -> str | None: ...
+    def parse_index(self, artifact: RawArtifact) -> list[IndexCardSummary]: ...
+    def parse_detail(self, artifact: RawArtifact) -> CandidateListing: ...
 
 
 class CandidateListing(BaseModel):

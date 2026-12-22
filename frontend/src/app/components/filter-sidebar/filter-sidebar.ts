@@ -25,7 +25,16 @@ const PROP_TYPE_KEYS = [
   'COMMERCIAL',
   'OTHER',
 ] as const;
-const SOURCE_KEYS = ['tayara', 'fb_marketplace', 'fb_group', 'fb_lead_webhook'] as const;
+const SOURCE_KEYS = [
+  'tayara',
+  'mubawab',
+  'menzili',
+  'tunisie_annonce',
+  'afariat',
+  'fb_marketplace',
+  'fb_group',
+  'fb_lead_webhook',
+] as const;
 const CONTACT_KEYS = ['PHONE', 'INBOX_ONLY', 'SOURCE_URL_FALLBACK'] as const;
 const EVENT_KEYS = ['NEW_OWNER_LEAD', 'PRICE_DROP', 'RELISTED', 'STALE_UNSOLD'] as const;
 const FEATURE_KEYS = [

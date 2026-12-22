@@ -111,28 +111,31 @@ def lease_ready_jobs(
     worker_id: str,
     limit: int = 5,
     lease_seconds: int = 120,
+    sources: list[str] | None = None,
     now: datetime | None = None,
 ) -> list[CrawlJob]:
     current = _as_utc(now)
-    eligible_sources = select(SourceState.source).where(
-        and_(
-            SourceState.enabled.is_(True),
-            or_(SourceState.cooldown_until.is_(None), SourceState.cooldown_until <= current),
-            or_(
-                SourceState.next_allowed_fetch_at.is_(None),
-                SourceState.next_allowed_fetch_at <= current,
-            ),
-        )
-    )
+    source_filters: list[Any] = [
+        SourceState.enabled.is_(True),
+        or_(SourceState.cooldown_until.is_(None), SourceState.cooldown_until <= current),
+        or_(
+            SourceState.next_allowed_fetch_at.is_(None),
+            SourceState.next_allowed_fetch_at <= current,
+        ),
+    ]
+    job_filters: list[Any] = [
+        CrawlJob.status == "READY",
+        CrawlJob.next_eligible_at <= current,
+    ]
+    if sources:
+        source_filters.append(SourceState.source.in_(sources))
+        job_filters.append(CrawlJob.source.in_(sources))
+
+    eligible_sources = select(SourceState.source).where(and_(*source_filters))
+    job_filters.append(CrawlJob.source.in_(eligible_sources))
     candidates = session.scalars(
         select(CrawlJob)
-        .where(
-            and_(
-                CrawlJob.status == "READY",
-                CrawlJob.next_eligible_at <= current,
-                CrawlJob.source.in_(eligible_sources),
-            )
-        )
+        .where(and_(*job_filters))
         .order_by(
             CrawlJob.priority.asc(), CrawlJob.next_eligible_at.asc(), CrawlJob.created_at.asc()
         )

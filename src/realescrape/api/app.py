@@ -833,22 +833,31 @@ def create_app(
         state = resume_source(session, source)
         return {"source": state.source, "enabled": state.enabled}
 
-    @app.post("/api/v1/sources/tayara/seed-poll")
-    def api_seed_tayara_poll(
+    @app.post("/api/v1/sources/{source}/seed-poll")
+    def api_seed_portal_poll(
+        source: str,
         req: SeedPollRequest | None = None,
         session: Session = Depends(get_session),
     ) -> dict[str, Any]:
-        from realescrape.worker.tayara_poller import seed_tayara_index_poll
+        from realescrape.adapters.registry import ALL_PORTAL_SOURCES
+        from realescrape.worker.portal_poller import seed_portal_index_poll
 
+        if source not in ALL_PORTAL_SOURCES:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Unsupported portal source: {source!r}",
+            )
         body = req or SeedPollRequest()
-        job = seed_tayara_index_poll(
+        job = seed_portal_index_poll(
             session,
+            source,
             poll_id=body.poll_id,
             max_pages=body.max_pages,
             max_detail_jobs=body.max_detail_jobs,
             ignore_watermark=body.ignore_watermark,
         )
         return {
+            "source": source,
             "queued": job is not None,
             "job_id": str(job.id) if job is not None else None,
         }
